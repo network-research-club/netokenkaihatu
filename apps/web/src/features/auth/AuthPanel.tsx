@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { supabase } from '../../lib/supabase';
+import { AuthLayout, AuthMessage, authCardClass, authInputClass, authLabelClass, authSubmitClass } from './AuthLayout';
 
 type AuthMode = 'sign-in' | 'sign-up' | 'forgot-password';
 
@@ -88,152 +89,118 @@ export function AuthPanel({ configured, onOpenPreview }: AuthPanelProps) {
 
   const title =
     mode === 'sign-in'
-      ? '学習環境へログイン'
+      ? 'おかえりなさい'
       : mode === 'sign-up'
         ? 'アカウントを作成'
         : 'パスワードを再設定';
 
   return (
-    <main className="min-h-screen bg-[#070a12] px-5 py-8 text-slate-100">
-      <div className="pointer-events-none fixed inset-0 bg-[linear-gradient(rgba(103,232,249,0.035)_1px,transparent_1px),linear-gradient(90deg,rgba(103,232,249,0.035)_1px,transparent_1px)] bg-[size:32px_32px]" />
-      <div className="relative mx-auto w-full max-w-md">
-        <header className="flex items-center gap-3 border-b border-white/10 pb-5">
-          <div className="grid size-10 place-items-center border border-cyan-300/50 bg-cyan-300/10 font-mono text-sm font-bold text-cyan-200">
-            &gt;_
-          </div>
-          <div>
-            <p className="font-mono text-[10px] tracking-[0.28em] text-cyan-300">SERVER</p>
-            <p className="text-base font-semibold tracking-wide">assistant</p>
-          </div>
-        </header>
-
-        <section className="mt-10">
-          <p className="font-mono text-[10px] tracking-[0.2em] text-cyan-300">SECURE ACCESS</p>
-          <h1 className="mt-3 text-3xl font-semibold tracking-tight">{title}</h1>
-          <p className="mt-3 text-sm leading-6 text-slate-400">
-            {mode === 'sign-in'
-              ? '保存した進捗と、あなた専用の学習セッションへ接続します。'
-              : mode === 'sign-up'
-                ? '進捗を保存し、安全に専用VMを利用するためのアカウントです。'
-                : '登録済みのメールアドレスへ再設定リンクを送信します。'}
-          </p>
-        </section>
-
-        <form onSubmit={(event) => void handleSubmit(event)} className="mt-8 border border-white/10 bg-[#0b101c]/95 p-5">
-          {mode === 'sign-up' && (
-            <AuthField
-              id="display-name"
-              label="表示名"
-              type="text"
-              value={displayName}
-              onChange={setDisplayName}
-              autoComplete="nickname"
-              maxLength={50}
-            />
-          )}
-
+    <AuthLayout
+      title={title}
+      command={mode === 'sign-in' ? 'ssh you@server-assistant' : mode === 'sign-up' ? 'sudo adduser you' : 'passwd --reset'}
+      lead={
+        mode === 'sign-in'
+          ? '保存した進捗と、あなた専用の学習セッションへ接続します。'
+          : mode === 'sign-up'
+            ? '進捗を保存し、安全に専用VMを利用するためのアカウントです。'
+            : '登録済みのメールアドレスへ再設定リンクを送信します。'
+      }
+    >
+      <form onSubmit={(event) => void handleSubmit(event)} className={authCardClass}>
+        {mode === 'sign-up' && (
           <AuthField
-            id="email"
-            label="メールアドレス"
-            type="email"
-            value={email}
-            onChange={setEmail}
-            autoComplete="email"
+            id="display-name"
+            label="表示名"
+            type="text"
+            value={displayName}
+            onChange={setDisplayName}
+            autoComplete="nickname"
+            maxLength={50}
+          />
+        )}
+
+        <AuthField
+          id="email"
+          label="メールアドレス"
+          type="email"
+          value={email}
+          onChange={setEmail}
+          autoComplete="email"
+          required
+        />
+
+        {mode !== 'forgot-password' && (
+          <AuthField
+            id="password"
+            label="パスワード"
+            type="password"
+            value={password}
+            onChange={setPassword}
+            autoComplete={mode === 'sign-up' ? 'new-password' : 'current-password'}
+            minLength={8}
             required
           />
-
-          {mode !== 'forgot-password' && (
-            <AuthField
-              id="password"
-              label="パスワード"
-              type="password"
-              value={password}
-              onChange={setPassword}
-              autoComplete={mode === 'sign-up' ? 'new-password' : 'current-password'}
-              minLength={8}
-              required
-            />
-          )}
-
-          {mode === 'sign-up' && (
-            <AuthField
-              id="password-confirmation"
-              label="パスワード（確認）"
-              type="password"
-              value={passwordConfirmation}
-              onChange={setPasswordConfirmation}
-              autoComplete="new-password"
-              minLength={8}
-              required
-            />
-          )}
-
-          {message && (
-            <p
-              className={`mb-4 border px-3 py-2 text-sm ${
-                isError
-                  ? 'border-rose-400/30 bg-rose-400/5 text-rose-200'
-                  : 'border-cyan-300/30 bg-cyan-300/5 text-cyan-100'
-              }`}
-              role={isError ? 'alert' : 'status'}
-            >
-              {message}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            disabled={isSubmitting || !configured}
-            className="flex min-h-12 w-full items-center justify-between border border-cyan-300/50 bg-cyan-300 px-4 py-3 text-sm font-bold text-[#071018] transition-colors hover:bg-cyan-200 disabled:cursor-not-allowed disabled:border-white/10 disabled:bg-slate-700 disabled:text-slate-400"
-          >
-            <span>
-              {isSubmitting
-                ? '処理中...'
-                : mode === 'sign-in'
-                  ? 'ログイン'
-                  : mode === 'sign-up'
-                    ? '登録する'
-                    : '再設定メールを送る'}
-            </span>
-            <span aria-hidden="true">↗</span>
-          </button>
-
-          <div className="mt-5 flex flex-wrap gap-x-5 gap-y-3 font-mono text-[10px] tracking-wider">
-            {mode !== 'sign-in' && (
-              <button type="button" onClick={() => changeMode('sign-in')} className="text-cyan-300 hover:text-cyan-100">
-                ログインへ戻る
-              </button>
-            )}
-            {mode === 'sign-in' && (
-              <>
-                <button type="button" onClick={() => changeMode('sign-up')} className="text-cyan-300 hover:text-cyan-100">
-                  新規登録
-                </button>
-                <button type="button" onClick={() => changeMode('forgot-password')} className="text-slate-500 hover:text-slate-300">
-                  パスワードを忘れた
-                </button>
-              </>
-            )}
-          </div>
-        </form>
-
-        {!configured && (
-          <section className="mt-5 border border-amber-300/25 bg-amber-300/5 p-4">
-            <p className="font-mono text-[10px] tracking-wider text-amber-200">DEVELOPMENT MODE</p>
-            <p className="mt-2 text-sm leading-6 text-slate-400">
-              Supabase未設定のため認証送信は無効です。現在のUIはローカルプレビューできます。
-            </p>
-            <button
-              type="button"
-              onClick={onOpenPreview}
-              className="mt-4 border border-white/20 px-3 py-2 text-sm font-semibold text-slate-200 hover:border-cyan-300/50 hover:text-cyan-200"
-            >
-              ダッシュボードをプレビュー
-            </button>
-          </section>
         )}
-      </div>
-    </main>
+
+        {mode === 'sign-up' && (
+          <AuthField
+            id="password-confirmation"
+            label="パスワード（確認）"
+            type="password"
+            value={passwordConfirmation}
+            onChange={setPasswordConfirmation}
+            autoComplete="new-password"
+            minLength={8}
+            required
+          />
+        )}
+
+        {message && <AuthMessage tone={isError ? 'error' : 'info'}>{message}</AuthMessage>}
+
+        <button type="submit" disabled={isSubmitting || !configured} className={`mt-1 ${authSubmitClass}`}>
+          {isSubmitting
+            ? '処理中...'
+            : mode === 'sign-in'
+              ? 'ログイン'
+              : mode === 'sign-up'
+                ? '登録する'
+                : '再設定メールを送る'}
+        </button>
+
+        <div className="mt-4 flex items-center justify-between text-[13px]">
+          {mode === 'sign-in' ? (
+            <>
+              <button type="button" onClick={() => changeMode('sign-up')} className="font-bold text-blue-700">
+                新規登録
+              </button>
+              <button type="button" onClick={() => changeMode('forgot-password')} className="text-slate-500">
+                パスワードを忘れた
+              </button>
+            </>
+          ) : (
+            <button type="button" onClick={() => changeMode('sign-in')} className="font-bold text-blue-700">
+              ← ログインへ戻る
+            </button>
+          )}
+        </div>
+      </form>
+
+      {!configured && (
+        <section className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+          <p className="text-xs font-bold text-amber-700">開発モード</p>
+          <p className="mt-1.5 text-sm leading-6 text-slate-600">
+            Supabase未設定のため認証送信は無効です。現在のUIはローカルプレビューできます。
+          </p>
+          <button
+            type="button"
+            onClick={onOpenPreview}
+            className="mt-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-bold text-slate-700 active:bg-slate-100"
+          >
+            ダッシュボードをプレビュー
+          </button>
+        </section>
+      )}
+    </AuthLayout>
   );
 }
 
@@ -260,7 +227,7 @@ function AuthField({
 }) {
   return (
     <label htmlFor={id} className="mb-4 block">
-      <span className="mb-2 block font-mono text-[10px] tracking-wider text-slate-500">{label}</span>
+      <span className={authLabelClass}>{label}</span>
       <input
         id={id}
         type={type}
@@ -270,7 +237,7 @@ function AuthField({
         required={required}
         minLength={minLength}
         maxLength={maxLength}
-        className="min-h-12 w-full border border-white/15 bg-[#03050a] px-3 py-2 text-base text-slate-100 outline-none transition-colors focus:border-cyan-300/70"
+        className={authInputClass}
       />
     </label>
   );

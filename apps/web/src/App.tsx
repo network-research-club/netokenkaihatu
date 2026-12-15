@@ -71,8 +71,12 @@ export function App() {
 
 function LoadingScreen() {
   return (
-    <main className="grid min-h-screen place-items-center bg-[#070a12] text-slate-100">
-      <p className="font-mono text-xs tracking-[0.2em] text-cyan-300">AUTH / INITIALIZING</p>
+    <main className="grid min-h-dvh place-items-center bg-[#0b1220] text-slate-200">
+      <p className="flex items-center gap-2 font-mono text-[13px]">
+        <span className="text-green-400">$</span>
+        接続中...
+        <span className="inline-block h-4 w-2 animate-pulse bg-slate-200" />
+      </p>
     </main>
   );
 }
