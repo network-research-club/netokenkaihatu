@@ -1,0 +1,34 @@
+{
+  "id": "tutorial-terminal-basics",
+  "title": "ターミナルに慣れる",
+  "description": "コマンドを入力して結果を読む、という基本の流れを体験します。いま誰として、どのサーバーの、どこにいるのかを確認します。",
+  "estimatedMinutes": 3,
+  "xp": 30,
+  "requires": [],
+  "steps": [
+    {
+      "id": "check-user",
+      "title": "操作中のユーザーを確認",
+      "description": "現在どのユーザーとしてサーバーを操作しているか確認します。",
+      "expectedInput": "whoami",
+      "actionId": "identity.check-user",
+      "hint": "who am I（私は誰？）を1語にしたコマンドです。"
+    },
+    {
+      "id": "check-hostname",
+      "title": "サーバー名を確認",
+      "description": "接続しているUbuntuサーバーの名前を確認します。",
+      "expectedInput": "hostname",
+      "actionId": "identity.check-hostname",
+      "hint": "host（機器）のname（名前）を表示します。"
+    },
+    {
+      "id": "print-working-directory",
+      "title": "現在いる場所を確認",
+      "description": "いまサーバー内のどのディレクトリ（フォルダ）にいるかを表示します。",
+      "expectedInput": "pwd",
+      "actionId": "filesystem.print-working-directory",
+      "hint": "print working directory（作業中のディレクトリを表示）の頭文字です。"
+    }
+  ]
+}

@@ -1,0 +1,116 @@
+<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Noto Sans JP","Yu Gothic UI",sans-serif;background:#e9eef5;color:#0f172a;width:1440px;height:1080px;overflow:hidden;
+  background-image:radial-gradient(#cfd8e3 1px,transparent 1px);background-size:24px 24px}
+.board{display:flex;gap:28px;padding:40px 48px;height:100%}
+.col{display:flex;flex-direction:column;gap:14px}
+.cap{font-size:13px;letter-spacing:.18em;color:#475569;font-weight:600}
+.cap b{color:#1d4ed8}
+.phone{width:390px;height:844px;border-radius:52px;background:#0f172a;padding:10px;box-shadow:0 30px 60px -20px rgba(15,23,42,.35)}
+.screen{width:100%;height:100%;border-radius:42px;overflow:hidden;background:#f7f9fc;display:flex;flex-direction:column;position:relative}
+.status{height:40px;display:flex;justify-content:space-between;align-items:center;padding:6px 30px 0;font-size:14px;font-weight:600;flex:none}
+.status i{display:inline-block;width:24px;height:11px;border:1.5px solid #0f172a;border-radius:3px;position:relative}
+.status i:after{content:"";position:absolute;inset:1.5px;right:5px;background:#0f172a;border-radius:1px}
+.body{flex:1;overflow:hidden;position:relative}
+.nav{height:76px;flex:none;border-top:1px solid #e2e8f0;background:#fff;display:flex;justify-content:space-around;align-items:center;padding-bottom:8px}
+.nav span{width:72px;height:46px;border-radius:14px;display:grid;place-items:center;color:#64748b}
+.nav span.on{background:#dbe7fe;color:#1d4ed8}
+.arrow{align-self:center;display:flex;flex-direction:column;align-items:center;gap:6px;color:#1d4ed8;font-size:12px;letter-spacing:.2em;font-weight:700;margin-top:40px}
+.arrow svg{width:56px}
+.notes{flex:1;padding:6px 4px 0 8px;display:flex;flex-direction:column;gap:18px}
+.notes .kick{font-size:13px;letter-spacing:.2em;color:#1d4ed8;font-weight:700}
+.notes h1{font-size:34px;line-height:1.25;font-weight:800}
+.notes p.lead{font-size:15px;line-height:1.8;color:#334155}
+.notes h3{font-size:12px;letter-spacing:.2em;color:#64748b;font-weight:700;margin-bottom:8px}
+.notes ul{list-style:none;display:flex;flex-direction:column;gap:9px}
+.notes li{font-size:14.5px;line-height:1.6;padding-left:18px;position:relative;color:#1e293b}
+.notes li:before{content:"";position:absolute;left:0;top:8px;width:8px;height:8px;border-radius:2px;background:var(--dot,#1d4ed8)}
+.notes .pro li{--dot:#04a33a}.notes .con li{--dot:#e11d48}
+.notes .foot{margin-top:auto;font-size:12px;letter-spacing:.18em;color:#94a3b8}
+.btn{background:#04a33a;color:#fff;border-radius:14px;height:52px;display:flex;align-items:center;justify-content:center;gap:10px;font-size:18px;font-weight:700;box-shadow:0 4px 0 #037a2c}
+.bar{height:8px;border-radius:8px;background:#e2e8f0;overflow:hidden}.bar>i{display:block;height:100%;background:#1d4ed8;border-radius:8px}
+.pill{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;background:#e2e8f0;color:#475569;white-space:nowrap}
+
+  .hd{padding:8px 22px 14px;display:flex;justify-content:space-between;align-items:flex-end}
+  .hd small{font-size:12px;color:#64748b;letter-spacing:.06em}.hd h2{font-size:24px;font-weight:800}
+  .streak{display:flex;align-items:center;gap:4px;color:#ea580c;font-weight:700;font-size:14px;background:#ffedd5;padding:5px 10px;border-radius:999px}
+  .hero{margin:0 18px;border-radius:22px;background:linear-gradient(140deg,#1d4ed8,#3b82f6);color:#fff;padding:18px 18px 18px;position:relative;overflow:hidden}
+  .hero:after{content:"";position:absolute;right:-40px;top:-40px;width:160px;height:160px;border-radius:50%;background:rgba(255,255,255,.09)}
+  .hero .tag{font-size:12px;font-weight:700;letter-spacing:.12em;opacity:.85}
+  .hero h3{font-size:22px;font-weight:800;margin:6px 0 2px}
+  .hero .nx{font-size:14px;opacity:.92}
+  .hero .ico{position:absolute;right:18px;top:18px;width:52px;height:52px;border-radius:14px;background:rgba(255,255,255,.18);display:grid;place-items:center}
+  .hero .meta{display:flex;justify-content:space-between;font-size:13px;margin:14px 0 6px;opacity:.95}
+  .hero .bar{background:rgba(255,255,255,.25)}.hero .bar>i{background:#fff}
+  .hero .btn{margin-top:16px;height:48px;font-size:17px}
+  .sec{margin:22px 22px 10px;display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700;color:#334155}
+  .sec em{font-style:normal;font-size:12px;color:#1d4ed8;background:#dbe7fe;border-radius:999px;padding:1px 9px}
+  .sec:after{content:"";flex:1;height:1px;background:#e2e8f0}
+  .fin{margin:0 18px;background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:12px 14px;display:flex;align-items:center;gap:12px}
+  .fin .ck{width:34px;height:34px;border-radius:50%;background:#04a33a;color:#fff;display:grid;place-items:center}
+  .fin b{font-size:15px}.fin small{display:block;font-size:12px;color:#64748b}
+  .grid{margin:0 18px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .g{background:#f1f5f9;border:1.5px dashed #cbd5e1;border-radius:16px;padding:14px;height:96px;display:flex;flex-direction:column;justify-content:space-between;color:#94a3b8}
+  .g b{font-size:14.5px;color:#64748b}.g .r{display:flex;justify-content:space-between;align-items:flex-start}
+  /* detail */
+  .dh{display:flex;align-items:center;padding:4px 16px 12px;gap:8px;border-bottom:1px solid #e2e8f0;background:#fff}
+  .dh span{color:#1d4ed8}.dh h2{flex:1;text-align:center;font-size:18px;font-weight:800;margin-right:30px}
+  .top{background:#fff;padding:16px 20px 18px;border-bottom:1px solid #e2e8f0}
+  .goal{display:flex;gap:10px;align-items:center;font-size:14.5px;font-weight:700}
+  .goal span{width:30px;height:30px;border-radius:9px;background:#fef3c7;color:#b45309;display:grid;place-items:center}
+  .seg{display:flex;gap:4px;margin:14px 0 6px}.seg i{flex:1;height:9px;border-radius:3px;background:#e2e8f0}.seg i.f{background:#1d4ed8}.seg i.c{background:#93b4fb}
+  .sm{display:flex;justify-content:space-between;font-size:12.5px;color:#64748b}
+  .tl{padding:16px 20px 0 20px;position:relative}
+  .tl:before{content:"";position:absolute;left:37px;top:30px;bottom:0;width:2px;background:#e2e8f0}
+  .st{display:flex;gap:14px;align-items:flex-start;margin-bottom:16px;position:relative}
+  .st .n{width:36px;height:36px;border-radius:50%;border:2.5px solid #cbd5e1;background:#fff;display:grid;place-items:center;font-weight:700;color:#94a3b8;flex:none;font-size:15px}
+  .st.done .n{background:#04a33a;border-color:#04a33a;color:#fff}
+  .st.now .n{border-color:#1d4ed8;background:#dbe7fe;color:#1d4ed8}
+  .st .t{padding-top:6px;flex:1}.st .t b{font-size:15.5px;font-weight:600;color:#64748b}.st.done .t b,.st.now .t b{color:#0f172a}.st.now .t b{font-weight:800}
+  .st .t small{font-size:12px;color:#94a3b8;margin-left:6px}
+  .box{margin-top:10px;background:#fff;border:1.5px solid #bcd2fb;border-radius:16px;padding:6px 12px 12px}
+  .q{display:flex;align-items:center;gap:10px;padding:9px 2px;font-size:14px;border-bottom:1px dashed #e2e8f0;color:#334155}
+  .q i{font-style:normal;font-size:11.5px;font-weight:700;color:#1d4ed8;background:#dbe7fe;border-radius:6px;padding:2px 6px}
+  .q.cur{font-weight:700;color:#0f172a}.q.lk{color:#94a3b8}.q.lk i{background:#f1f5f9;color:#94a3b8}
+  .box .btn{margin-top:12px;height:48px;font-size:17px}
+  </style></head><body>
+<div class="board">
+  <div class="col"><div class="cap">① <b>LESSONS</b> / レッスン一覧</div><div class="phone"><div class="screen"><div class="status"><span>9:41</span><i></i></div><div class="body">
+    <div class="hd"><div><small>server assistant</small><h2>レッスン</h2></div><div class="streak"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c1 4 5 5 5 10a5 5 0 01-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-4-1-6 1-9z"/></svg> 3日</div></div>
+    <div class="hero"><div class="tag">続きから</div><div class="ico"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg></div>
+      <h3>Webサーバー構築</h3><div class="nx">次は 問4　nginxを起動しよう</div>
+      <div class="meta"><span>3 / 11問</span><span>残り約20分</span></div><div class="bar"><i style="width:27%"></i></div>
+      <div class="btn">続きから <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg></div></div>
+    <div class="sec">完了</div>
+    <div class="fin"><div class="ck"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><div><b>チュートリアル</b><small>ターミナルの基本 ・ 5問</small></div></div>
+    <div class="sec">これから <em>6</em></div>
+    <div class="grid"><div class="g"><div class="r"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="8" r="4"/><path d="M3 21c0-4 3.5-6 7-6s7 2 7 6"/><path d="M16 6l2 2 4-4"/></svg><span class="pill">準備中</span></div><b>ユーザーと権限</b></div><div class="g"><div class="r"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="16" r="4"/><path d="M11 13l9-9M17 7l2.5 2.5"/></svg><span class="pill">準備中</span></div><b>SSHで接続する</b></div><div class="g"><div class="r"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg><span class="pill">準備中</span></div><b>ファイアウォール</b></div><div class="g"><div class="r"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/></svg><span class="pill">準備中</span></div><b>ログを読む</b></div><div class="g"><div class="r"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg><span class="pill">準備中</span></div><b>パッケージ管理</b></div><div class="g"><div class="r"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h6l2 2h10v11H3z"/></svg><span class="pill">準備中</span></div><b>ファイル操作</b></div></div>
+  </div><div class="nav"><span class=""><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h6a3 3 0 013 3v12a2 2 0 00-2-2H3z"/><path d="M21 5h-6a3 3 0 00-3 3v12a2 2 0 012-2h7z"/></svg></span><span class="on"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg></span><span class=""><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></span></div></div></div></div>
+  <div class="arrow"><svg viewBox="0 0 56 14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M2 7h50M45 2l6 5-6 5"/></svg>TAP</div>
+  <div class="col"><div class="cap">② <b>LESSON</b> / レッスン詳細</div><div class="phone"><div class="screen"><div class="status"><span>9:41</span><i></i></div><div class="dh"><span><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></span><h2>Webサーバー構築</h2></div>
+  <div class="body">
+    <div class="top"><div class="goal"><span><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></span>ゴール：自作ページをスマホで開く</div>
+      <div class="seg"><i class="f"></i><i class="f"></i><i class="f"></i><i class="c"></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i></div>
+      <div class="sm"><span>3 / 11問 完了</span><span>残り約20分</span></div></div>
+    <div class="tl"><div class="st done"><div class="n"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><div class="t"><b>nginxをインストール</b><small>問1–3</small>
+      
+      </div></div><div class="st now"><div class="n">2</div><div class="t"><b>起動して自動起動にする</b><small>問4–5</small>
+      <div class="box"><div class="q cur"><i>問4</i>nginxを起動しよう<span style="margin-left:auto;color:#1d4ed8"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg></span></div><div class="q lk"><i>問5</i>自動起動を設定しよう</div><div class="btn">はじめる <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg></div></div>
+      </div></div><div class="st "><div class="n">3</div><div class="t"><b>自作の index.html を置く</b><small>問6–7</small>
+      
+      </div></div><div class="st "><div class="n">4</div><div class="t"><b>サーバー内で開いて確認</b><small>問8–9</small>
+      
+      </div></div><div class="st "><div class="n">5</div><div class="t"><b>スマホのブラウザで開く</b><small>問10–11</small>
+      
+      </div></div></div>
+  </div><div class="nav"><span class=""><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h6a3 3 0 013 3v12a2 2 0 00-2-2H3z"/><path d="M21 5h-6a3 3 0 00-3 3v12a2 2 0 012-2h7z"/></svg></span><span class="on"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg></span><span class=""><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></span></div></div></div></div>
+  <div class="notes">
+    <div class="kick">OPTION A / CONTINUE-FIRST</div>
+    <h1>案A<br>「続きから」を主役に</h1>
+    <p class="lead">今の画面構成を保ったまま、一覧の最上部を「続きから」カードに。詳細ではステップの中に問を並べ、次にやる1問がひと目で分かるようにする。</p>
+    <div><h3>POINTS</h3><ul><li>一覧：挑戦中を大きなヒーローカードにし、ボタンも一覧に置く</li><li>完了済みは1行に畳み、未挑戦は2列グリッドで控えめに</li><li>詳細：進捗を11マスのセグメントで表示（1マス＝1問）</li><li>現在のステップだけ展開し、中の問を一覧表示</li></ul></div>
+    <div class="pro"><h3>GOOD</h3><ul><li>今の実装から差分が小さい</li><li>一覧から詳細を経由せず再開できる</li></ul></div>
+    <div class="con"><h3>CONCERN</h3><ul><li>レッスンが増えると「挑戦中」が複数になり、ヒーローの扱いが要検討</li></ul></div>
+    <div class="foot">SERVER ASSISTANT · LAYOUT DRAFT · 2026-12-14</div>
+  </div>
+</div></body></html>

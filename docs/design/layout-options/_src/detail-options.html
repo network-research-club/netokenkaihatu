@@ -1,0 +1,206 @@
+<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Noto Sans JP","Yu Gothic UI",sans-serif;background:#e9eef5;color:#0f172a;width:1440px;height:1080px;overflow:hidden;
+  background-image:radial-gradient(#cfd8e3 1px,transparent 1px);background-size:24px 24px}
+.board{display:flex;gap:28px;padding:40px 48px;height:100%}
+.col{display:flex;flex-direction:column;gap:14px}
+.cap{font-size:13px;letter-spacing:.18em;color:#475569;font-weight:600}
+.cap b{color:#1d4ed8}
+.phone{width:390px;height:844px;border-radius:52px;background:#0f172a;padding:10px;box-shadow:0 30px 60px -20px rgba(15,23,42,.35)}
+.screen{width:100%;height:100%;border-radius:42px;overflow:hidden;background:#f7f9fc;display:flex;flex-direction:column;position:relative}
+.status{height:40px;display:flex;justify-content:space-between;align-items:center;padding:6px 30px 0;font-size:14px;font-weight:600;flex:none}
+.status i{display:inline-block;width:24px;height:11px;border:1.5px solid #0f172a;border-radius:3px;position:relative}
+.status i:after{content:"";position:absolute;inset:1.5px;right:5px;background:#0f172a;border-radius:1px}
+.body{flex:1;overflow:hidden;position:relative}
+.nav{height:76px;flex:none;border-top:1px solid #e2e8f0;background:#fff;display:flex;justify-content:space-around;align-items:center;padding-bottom:8px}
+.nav span{width:72px;height:46px;border-radius:14px;display:grid;place-items:center;color:#64748b}
+.nav span.on{background:#dbe7fe;color:#1d4ed8}
+.arrow{align-self:center;display:flex;flex-direction:column;align-items:center;gap:6px;color:#1d4ed8;font-size:12px;letter-spacing:.2em;font-weight:700;margin-top:40px}
+.arrow svg{width:56px}
+.notes{flex:1;padding:6px 4px 0 8px;display:flex;flex-direction:column;gap:18px}
+.notes .kick{font-size:13px;letter-spacing:.2em;color:#1d4ed8;font-weight:700}
+.notes h1{font-size:34px;line-height:1.25;font-weight:800}
+.notes p.lead{font-size:15px;line-height:1.8;color:#334155}
+.notes h3{font-size:12px;letter-spacing:.2em;color:#64748b;font-weight:700;margin-bottom:8px}
+.notes ul{list-style:none;display:flex;flex-direction:column;gap:9px}
+.notes li{font-size:14.5px;line-height:1.6;padding-left:18px;position:relative;color:#1e293b}
+.notes li:before{content:"";position:absolute;left:0;top:8px;width:8px;height:8px;border-radius:2px;background:var(--dot,#1d4ed8)}
+.notes .pro li{--dot:#04a33a}.notes .con li{--dot:#e11d48}
+.notes .foot{margin-top:auto;font-size:12px;letter-spacing:.18em;color:#94a3b8}
+.btn{background:#04a33a;color:#fff;border-radius:14px;height:52px;display:flex;align-items:center;justify-content:center;gap:10px;font-size:18px;font-weight:700;box-shadow:0 4px 0 #037a2c}
+.bar{height:8px;border-radius:8px;background:#e2e8f0;overflow:hidden}.bar>i{display:block;height:100%;background:#1d4ed8;border-radius:8px}
+.pill{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;background:#e2e8f0;color:#475569;white-space:nowrap}
+
+body{width:2260px;height:1130px}
+.board{gap:26px;padding:36px 44px;align-items:flex-start}
+.col{width:410px}
+.cap{font-size:15px;letter-spacing:.06em;color:#0f172a;font-weight:800}
+.cap b{color:#1d4ed8;margin-right:6px}
+.desc{font-size:13.5px;line-height:1.7;color:#334155;padding:0 6px}
+.desc em{font-style:normal;font-weight:700;color:#1d4ed8}
+.dh{display:flex;align-items:center;padding:4px 16px 12px;gap:8px;background:#fff;border-bottom:1px solid #e2e8f0}
+.dh span{color:#1d4ed8}.dh h2{flex:1;text-align:center;font-size:18px;font-weight:800;margin-right:30px}
+.head{display:block;margin-bottom:4px}
+.head h1{font-size:30px;font-weight:800}.head p{font-size:13px;letter-spacing:.12em;color:#64748b;margin-top:2px}
+
+/* v1 */
+.v1{padding:14px 18px}
+.v1 .seg{display:flex;gap:4px}.v1 .seg i{flex:1;height:7px;border-radius:3px;background:#e2e8f0}.v1 .seg i.f{background:#1d4ed8}.v1 .seg i.c{background:#93b4fb}
+.v1 .sm{display:flex;justify-content:space-between;font-size:12px;color:#64748b;margin-top:6px}
+.v1 .lab{margin:18px 2px 8px;font-size:13px;font-weight:800;color:#64748b;letter-spacing:.1em}
+.v1 .big{background:#fff;border:1.5px solid #bcd2fb;border-radius:22px;padding:18px;box-shadow:0 14px 30px -18px rgba(29,78,216,.45)}
+.v1 .no{font-size:12.5px;color:#1d4ed8;font-weight:700}.v1 h3{font-size:23px;font-weight:800;margin:4px 0 6px}
+.v1 p{font-size:13.5px;line-height:1.7;color:#475569}
+.term{background:#0f172a;border-radius:12px;padding:10px 12px 12px;margin:14px 0 16px}
+.term .d{display:inline-block;width:8px;height:8px;border-radius:50%;background:#334155;margin-right:5px}
+.term pre{font-family:Consolas,monospace;color:#e2e8f0;font-size:13.5px;margin-top:8px}.term b{color:#4ade80}
+.term i,.v4 i{display:inline-block;width:8px;height:15px;background:#e2e8f0;vertical-align:-3px;margin-left:3px}
+.v1 .cur{margin-top:18px;background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:11px 14px;display:flex;gap:10px;align-items:center}
+.v1 .cur small{font-size:11.5px;font-weight:800;color:#1d4ed8}.v1 .cur b{font-size:14.5px}
+.v1 .all{margin-top:10px;display:flex;align-items:center;justify-content:center;gap:6px;font-size:14px;font-weight:700;color:#1d4ed8}
+.v1 .all em{font-style:normal;font-size:11.5px;background:#dbe7fe;border-radius:999px;padding:0 8px}
+
+/* v2 */
+.v2 .top{display:flex;gap:14px;align-items:center;padding:12px 18px 0}
+.v2 .art{width:88px;height:88px;border-radius:20px;background:linear-gradient(140deg,#1d4ed8,#60a5fa);color:#fff;display:grid;place-items:center;flex:none}
+.v2 h3{font-size:21px;font-weight:800}.v2 .top p{font-size:12.5px;color:#475569;display:flex;gap:4px;align-items:center;margin-top:3px}.v2 .top p.m{color:#94a3b8}
+.v2 .act{padding:14px 18px 6px}.v2 .act .btn{height:48px;font-size:17px}
+.v2 .pl{padding:0 12px}
+.v2 .sh{font-size:11.5px;font-weight:800;color:#64748b;letter-spacing:.06em;padding:12px 8px 4px}
+.v2 .r{display:flex;align-items:center;gap:12px;padding:8px 8px;border-radius:12px}
+.v2 .r .n{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:800;color:#94a3b8;background:#f1f5f9;flex:none}
+.v2 .r b{flex:1;font-size:14.5px;font-weight:600;color:#334155}.v2 .r small{font-size:11.5px;color:#94a3b8}
+.v2 .r.dn .n{background:#04a33a;color:#fff}.v2 .r.dn b{color:#94a3b8}
+.v2 .r.nx{background:#dbe7fe}.v2 .r.nx .n{background:#1d4ed8;color:#fff}.v2 .r.nx b{font-weight:800;color:#0f172a}
+.v2 .go{width:30px;height:30px;border-radius:50%;background:#04a33a;color:#fff;display:grid;place-items:center}
+
+/* v3 */
+.v3 .goal{padding:12px 20px 0;font-size:13.5px;font-weight:700;color:#b45309;display:flex;gap:6px;align-items:center}
+.v3 .tabs{display:flex;align-items:center;padding:14px 28px 4px}
+.v3 .tabs span{width:30px;height:30px;border-radius:50%;background:#e2e8f0;color:#94a3b8;display:grid;place-items:center;font-weight:800;font-size:13px;flex:none}
+.v3 .tabs span.done{background:#04a33a;color:#fff}.v3 .tabs span.now{background:#1d4ed8;color:#fff;box-shadow:0 0 0 5px #dbe7fe}
+.v3 .tabs u{flex:1;height:3px;background:#e2e8f0}
+.track{display:flex;gap:12px;margin:16px 0 0 -262px}
+.sc{flex:none;width:290px;background:#fff;border:1px solid #e2e8f0;border-radius:22px;padding:16px}
+.sc.on{border:2px solid #1d4ed8;box-shadow:0 16px 30px -18px rgba(29,78,216,.5)}
+.sc.pv,.sc.nxx{opacity:.55;transform:scale(.94)}
+.sc .h{display:flex;justify-content:space-between;align-items:center}
+.sc .k{font-size:12px;font-weight:800;color:#1d4ed8;letter-spacing:.08em}.sc .ok{font-size:11.5px;font-weight:700;color:#04a33a;display:flex;gap:3px;align-items:center}
+.sc h3{font-size:20px;font-weight:800;margin:4px 0 12px;line-height:1.35}
+.sc .q{display:flex;align-items:center;gap:10px;font-size:14px;padding:10px 0;border-top:1px dashed #e2e8f0;color:#475569}
+.sc .q .d{width:20px;height:20px;border-radius:50%;border:2px solid #cbd5e1;display:grid;place-items:center;color:#fff;flex:none}
+.sc .q.dn .d{background:#04a33a;border-color:#04a33a}.sc .q.dn{color:#94a3b8}
+.sc .q.nx{font-weight:800;color:#0f172a}.sc .q.nx .d{border-color:#1d4ed8;background:#dbe7fe}
+.sc .btn{margin-top:14px;height:48px;font-size:16px}
+.v3 .dots{display:flex;gap:6px;justify-content:center;margin:14px 0}.v3 .dots i{width:7px;height:7px;border-radius:9px;background:#cbd5e1}.v3 .dots i.on{width:20px;background:#1d4ed8}
+.cmd{padding:0 20px}.cmd h4{font-size:12.5px;color:#64748b;margin-bottom:8px}
+.cmd div{display:flex;gap:6px;flex-wrap:wrap}.cmd span{font-family:Consolas,monospace;font-size:12.5px;background:#e8edf4;color:#334155;padding:4px 9px;border-radius:7px}
+
+/* v4 */
+.v4{display:flex;flex-direction:column;margin-top:-40px}
+.tw{background:#0b1220;color:#e2e8f0;padding:52px 18px 22px}
+.tw .tb{display:flex;align-items:center;gap:10px;color:#93c5fd;font-weight:700;font-size:16px}
+.tw .tb span{color:#fff;flex:1}.tw .tb em{font-style:normal;font-family:Consolas,monospace;font-size:13px;color:#4ade80;background:rgba(74,222,128,.12);padding:2px 8px;border-radius:6px}
+.tw pre{font-family:Consolas,monospace;font-size:13.5px;line-height:1.55;margin-top:14px;display:flex;flex-direction:column}
+.tw .c b{color:#4ade80}.tw .o{color:#64748b;font-size:12.5px;margin-bottom:6px}.tw .o.h{color:#93c5fd}
+.sheet{flex:1;background:#f7f9fc;border-radius:24px 24px 0 0;margin-top:-14px;padding:20px 18px}
+.sheet .no{font-size:12.5px;font-weight:700;color:#1d4ed8}.sheet h3{font-size:22px;font-weight:800;margin:2px 0 14px}
+.sheet .btn{height:50px}
+.sheet h4{font-size:12.5px;color:#64748b;margin:20px 2px 8px;letter-spacing:.1em}
+.sl{background:#fff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden}
+.si{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #eef2f7}.si:last-child{border:none}
+.si span{width:24px;height:24px;border-radius:7px;background:#f1f5f9;color:#94a3b8;display:grid;place-items:center;font-size:12px;font-weight:800;flex:none}
+.si b{flex:1;font-size:14px;font-weight:600;color:#475569}.si small{font-size:11.5px;color:#94a3b8}
+.si.done span{background:#04a33a;color:#fff}.si.done b{color:#94a3b8}
+.si.now{background:#f5f8ff}.si.now span{background:#1d4ed8;color:#fff}.si.now b{color:#0f172a;font-weight:800}
+
+/* v5 */
+.v5 .hero{display:flex;gap:16px;align-items:center;padding:16px 20px;background:#fff;border-bottom:1px solid #e2e8f0}
+.v5 .rg{width:74px;height:74px;position:relative;display:grid;place-items:center;text-align:center;line-height:1;flex:none}
+.v5 .rg b{font-size:22px;font-weight:800}.v5 .rg small{display:block;font-size:10.5px;color:#64748b;margin-top:2px}
+.v5 .gl{font-size:11.5px;font-weight:700;color:#b45309;display:flex;gap:4px;align-items:center}
+.v5 h3{font-size:19px;font-weight:800;line-height:1.35;margin:2px 0}.v5 .hero p{font-size:12px;color:#64748b}
+.tabs2{display:flex;gap:20px;padding:0 20px;border-bottom:1px solid #e2e8f0;background:#fff}
+.tabs2 span{font-size:14px;font-weight:700;color:#94a3b8;padding:10px 0}.tabs2 span.on{color:#1d4ed8;border-bottom:3px solid #1d4ed8}
+.grid{padding:12px 16px 0;display:flex;flex-direction:column;gap:8px}
+.gr{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:10px 12px}
+.gr .lt{flex:1;min-width:0}.gr small{font-size:10.5px;font-weight:800;color:#94a3b8;letter-spacing:.08em}.gr b{display:block;font-size:13.5px;font-weight:700;color:#334155}
+.gr.now{border:1.5px solid #1d4ed8}.gr.now small{color:#1d4ed8}
+.ts{display:flex;gap:5px}
+.ts span{width:34px;height:34px;border-radius:9px;background:#f1f5f9;color:#94a3b8;display:grid;place-items:center;font-size:13px;font-weight:800}
+.ts span.dn{background:#04a33a;color:#fff}.ts span.nx{background:#1d4ed8;color:#fff;box-shadow:0 0 0 3px #dbe7fe}
+.legend{display:flex;gap:14px;justify-content:center;margin-top:12px;font-size:11.5px;color:#64748b}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;background:#e2e8f0;margin-right:4px;vertical-align:-1px}.legend i.dn{background:#04a33a}.legend i.nx{background:#1d4ed8}
+.cta{position:absolute;left:0;right:0;bottom:76px;background:linear-gradient(transparent,#f7f9fc 30%);padding:24px 16px 12px}
+.screen:has(.v4) .status{color:#fff;position:relative;z-index:2}.screen:has(.v4) .status i{border-color:#fff}.screen:has(.v4) .status i:after{background:#fff}
+</style></head><body>
+<div class="board" style="flex-direction:column;gap:18px">
+  <div class="head"><h1>レッスン詳細　レイアウト案</h1><p>SERVER ASSISTANT ・ LESSON DETAIL DRAFT ・ 2026-12-14</p></div>
+  <div style="display:flex;gap:26px">
+  <div class="col"><div class="cap"><b>D1</b>1問フォーカス</div><div class="phone"><div class="screen"><div class="status"><span>9:41</span><i></i></div><div class="dh"><span><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></span><h2>Webサーバー構築</h2></div>
+<div class="body v1">
+  <div class="seg"><i class="f"></i><i class="f"></i><i class="f"></i><i class="c"></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i></div>
+  <div class="sm"><span>3 / 11問</span><span>残り約20分</span></div>
+  <div class="lab">次の問題</div>
+  <div class="big">
+    <div class="no">問4 ・ 約3分</div>
+    <h3>nginxを起動しよう</h3>
+    <p>インストールしただけでは動いていません。サービスとして起動して、動いているか確かめます。</p>
+    <div class="term"><span class="d"></span><span class="d"></span><span class="d"></span>
+      <pre><b>$</b> sudo systemctl start nginx<i></i></pre></div>
+    <div class="btn">はじめる <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg></div>
+  </div>
+  <div class="cur"><small>STEP 2 / 5</small><b>起動して自動起動にする</b></div>
+  <div class="all">すべての問を見る <em>11</em> <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></div>
+</div><div class="nav"><span class=""><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h6a3 3 0 013 3v12a2 2 0 00-2-2H3z"/><path d="M21 5h-6a3 3 0 00-3 3v12a2 2 0 012-2h7z"/></svg></span><span class="on"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg></span><span class=""><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></span></div></div></div><p class="desc">開いたら<em>次の1問だけ</em>を大きく表示。ターミナルの予告で何をするかが分かる。全体の問一覧は別画面に逃がす。</p></div><div class="col"><div class="cap"><b>D2</b>プレイリスト型</div><div class="phone"><div class="screen"><div class="status"><span>9:41</span><i></i></div><div class="dh"><span><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></span><h2></h2></div>
+<div class="body v2">
+  <div class="top"><div class="art"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg></div>
+    <div><h3>Webサーバー構築</h3><p><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg> 自作ページをスマホで開く</p><p class="m">11問 ・ 約30分 ・ 3問完了</p></div></div>
+  <div class="act"><div class="btn">問4から 続ける <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg></div></div>
+  <div class="pl"><div class="sh">STEP 1　nginxをインストール</div>
+      <div class="r dn"><span class="n"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><b>aptを更新しよう</b><small>3分</small></div>
+      <div class="r dn"><span class="n"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><b>nginxをインストールしよう</b><small>3分</small></div>
+      <div class="r dn"><span class="n"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><b>バージョンを確認しよう</b><small>3分</small></div><div class="sh">STEP 2　起動して自動起動にする</div>
+      <div class="r nx"><span class="n">4</span><b>nginxを起動しよう</b><span class="go"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg></span></div>
+      <div class="r "><span class="n">5</span><b>自動起動を設定しよう</b><small>3分</small></div><div class="sh">STEP 3　自作の index.html を置く</div>
+      <div class="r "><span class="n">6</span><b>index.htmlを作ろう</b><small>3分</small></div>
+      <div class="r "><span class="n">7</span><b>公開フォルダに置こう</b><small>3分</small></div><div class="sh">STEP 4　サーバー内で開いて確認</div>
+      <div class="r "><span class="n">8</span><b>curlで確認しよう</b><small>3分</small></div>
+      <div class="r "><span class="n">9</span><b>ステータスコードを読もう</b><small>3分</small></div><div class="sh">STEP 5　スマホのブラウザで開く</div>
+      <div class="r "><span class="n">10</span><b>IPアドレスを調べよう</b><small>3分</small></div>
+      <div class="r "><span class="n">11</span><b>スマホで開こう</b><small>3分</small></div></div>
+</div><div class="nav"><span class=""><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h6a3 3 0 013 3v12a2 2 0 00-2-2H3z"/><path d="M21 5h-6a3 3 0 00-3 3v12a2 2 0 012-2h7z"/></svg></span><span class="on"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg></span><span class=""><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></span></div></div></div><p class="desc">11問を<em>曲リストのように</em>フラットに並べ、ステップは小見出し。一覧案Cの常駐バーと相性が良い。</p></div><div class="col"><div class="cap"><b>D3</b>ステップカード</div><div class="phone"><div class="screen"><div class="status"><span>9:41</span><i></i></div><div class="dh"><span><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></span><h2>Webサーバー構築</h2></div>
+<div class="body v3">
+  <div class="goal"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg> ゴール：自作ページをスマホで開く</div>
+  <div class="tabs"><span class="done"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><u></u><span class="now">2</span><u></u><span class="">3</span><u></u><span class="">4</span><u></u><span class="">5</span></div>
+  <div class="track"><div class="sc pv"><div class="h"><span class="k">STEP 1</span><span class="ok"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg> 完了</span></div>
+  <h3>nginxをインストール</h3>
+  <div class="q dn"><span class="d"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>問1　aptを更新しよう</div><div class="q dn"><span class="d"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>問2　nginxをインストールしよう</div><div class="q dn"><span class="d"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>問3　バージョンを確認しよう</div>
+  </div><div class="sc on"><div class="h"><span class="k">STEP 2</span></div>
+  <h3>起動して自動起動にする</h3>
+  <div class="q nx"><span class="d"></span>問4　nginxを起動しよう</div><div class="q "><span class="d"></span>問5　自動起動を設定しよう</div>
+  <div class="btn">問4から はじめる <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg></div></div><div class="sc nxx"><div class="h"><span class="k">STEP 3</span></div>
+  <h3>自作の index.html を置く</h3>
+  <div class="q "><span class="d"></span>問6　index.htmlを作ろう</div><div class="q "><span class="d"></span>問7　公開フォルダに置こう</div>
+  </div></div>
+  <div class="dots"><i class=""></i><i class="on"></i><i class=""></i><i class=""></i><i class=""></i></div>
+  <div class="cmd"><h4>このレッスンで使うコマンド</h4><div><span>apt</span><span>systemctl</span><span>vim</span><span>curl</span><span>ip a</span></div></div>
+</div><div class="nav"><span class=""><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h6a3 3 0 013 3v12a2 2 0 00-2-2H3z"/><path d="M21 5h-6a3 3 0 00-3 3v12a2 2 0 012-2h7z"/></svg></span><span class="on"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg></span><span class=""><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></span></div></div></div><p class="desc">ステップを<em>横スワイプのカード</em>にし、中に問を並べる。一覧案Dのカルーセルと見た目がそろう。</p></div><div class="col"><div class="cap"><b>D4</b>ターミナルログ型</div><div class="phone"><div class="screen"><div class="status"><span>9:41</span><i></i></div><div class="body v4">
+  <div class="tw"><div class="tb"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Webサーバー構築</span><em>3 / 11</em></div>
+    <pre><span class="c"><b>$</b> sudo apt update</span><span class="o">✓ 問1 クリア</span><span class="c"><b>$</b> sudo apt install nginx</span><span class="o">✓ 問2 クリア</span><span class="c"><b>$</b> nginx -v</span><span class="o">✓ 問3 クリア</span><span class="c nx"><b>$</b> <i></i></span><span class="o h"># 次：nginxを起動しよう</span></pre></div>
+  <div class="sheet">
+    <div class="no">次は 問4 ・ 約3分</div><h3>nginxを起動しよう</h3>
+    <div class="btn">はじめる <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg></div>
+    <h4>ステップ</h4>
+    <div class="sl"><div class="si done"><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><b>nginxをインストール</b><small>3問</small></div><div class="si now"><span>2</span><b>起動して自動起動にする</b><small>2問</small></div><div class="si "><span>3</span><b>自作の index.html を置く</b><small>2問</small></div><div class="si "><span>4</span><b>サーバー内で開いて確認</b><small>2問</small></div><div class="si "><span>5</span><b>スマホのブラウザで開く</b><small>2問</small></div></div>
+  </div>
+</div><div class="nav"><span class=""><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h6a3 3 0 013 3v12a2 2 0 00-2-2H3z"/><path d="M21 5h-6a3 3 0 00-3 3v12a2 2 0 012-2h7z"/></svg></span><span class="on"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg></span><span class=""><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></span></div></div></div><p class="desc">上半分は<em>これまで打ったコマンドの履歴</em>。進捗がそのまま操作ログとして見え、下のシートで次へ進む。</p></div><div class="col"><div class="cap"><b>D5</b>タイルグリッド型</div><div class="phone"><div class="screen"><div class="status"><span>9:41</span><i></i></div><div class="dh"><span><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></span><h2>Webサーバー構築</h2></div>
+<div class="body v5">
+  <div class="hero"><div class="rg"><svg width="74" height="74" style="position:absolute;inset:0;transform:rotate(-90deg)"><circle cx="37" cy="37" r="33" fill="none" stroke="#e2e8f0" stroke-width="8"/><circle cx="37" cy="37" r="33" fill="none" stroke="#1d4ed8" stroke-width="8" stroke-linecap="round" stroke-dasharray="56.548667764616276 207.34511513692635"/></svg><div><b>3</b><small>/11問</small></div></div>
+    <div><div class="gl"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg> ゴール</div><h3>自作ページを<br>スマホで開く</h3><p>残り約20分</p></div></div>
+  <div class="tabs2"><span class="on">問題</span><span>学ぶこと</span><span>コマンド</span></div>
+  <div class="grid"><div class="gr done"><div class="lt"><small>STEP 1</small><b>nginxをインストール</b></div><div class="ts"><span class="dn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="dn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="dn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span></div></div><div class="gr now"><div class="lt"><small>STEP 2</small><b>起動して自動起動にする</b></div><div class="ts"><span class="nx">4</span><span class="">5</span></div></div><div class="gr "><div class="lt"><small>STEP 3</small><b>自作の index.html を置く</b></div><div class="ts"><span class="">6</span><span class="">7</span></div></div><div class="gr "><div class="lt"><small>STEP 4</small><b>サーバー内で開いて確認</b></div><div class="ts"><span class="">8</span><span class="">9</span></div></div><div class="gr "><div class="lt"><small>STEP 5</small><b>スマホのブラウザで開く</b></div><div class="ts"><span class="">10</span><span class="">11</span></div></div></div>
+  <div class="legend"><span><i class="dn"></i>完了</span><span><i class="nx"></i>次</span><span><i></i>未挑戦</span></div>
+</div><div class="cta"><div class="btn">問4 nginxを起動しよう <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg></div></div><div class="nav"><span class=""><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h6a3 3 0 013 3v12a2 2 0 00-2-2H3z"/><path d="M21 5h-6a3 3 0 00-3 3v12a2 2 0 012-2h7z"/></svg></span><span class="on"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg></span><span class=""><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></span></div></div></div><p class="desc">ステップを行、問を<em>マス目</em>にして11問を一望。タブで「学ぶこと」「コマンド」に切り替え。</p></div>
+  </div>
+</div></body></html>

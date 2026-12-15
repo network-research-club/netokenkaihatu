@@ -1,46 +1,31 @@
 {
   "id": "intro-web-server",
   "title": "はじめてのWebサーバー",
-  "description": "Ubuntuでnginxを起動し、Webサーバーから応答が返るところまでを体験します。",
-  "estimatedMinutes": 5,
+  "description": "インストール済みのnginxを起動し、Webサーバーから応答が返るところまでを体験します。",
+  "estimatedMinutes": 4,
   "xp": 50,
+  "requires": ["nginx-installed"],
   "steps": [
-    {
-      "id": "check-user",
-      "title": "操作中のユーザーを確認",
-      "description": "現在どのユーザーとしてサーバーを操作しているか確認します。",
-      "expectedInput": "whoami",
-      "actionId": "identity.check-user",
-      "hint": "who am I（私は誰？）を1語にしたコマンドです。"
-    },
-    {
-      "id": "check-hostname",
-      "title": "サーバー名を確認",
-      "description": "接続しているUbuntuサーバーの名前を確認します。",
-      "expectedInput": "hostname",
-      "actionId": "identity.check-hostname",
-      "hint": "host（機器）のname（名前）を表示します。"
-    },
     {
       "id": "start-nginx",
       "title": "nginxを起動",
-      "description": "Webサーバーのnginxサービスを起動します。",
+      "description": "Webサーバーのnginxサービスを起動します。サービスの起動には管理者権限が必要なため、先頭にsudoを付けます。",
       "expectedInput": "sudo systemctl start nginx",
       "actionId": "nginx.start",
-      "hint": "systemctlのstart操作でnginxを指定します。"
+      "hint": "sudo（管理者として実行）＋ systemctl（サービス操作）＋ start（起動）＋ nginx の順に並べます。"
     },
     {
       "id": "check-nginx",
       "title": "起動状態を確認",
-      "description": "nginxがactive状態になったかを確認します。",
+      "description": "nginxがactive（動作中）になったかを確認します。状態を見るだけなのでsudoは不要です。",
       "expectedInput": "systemctl is-active nginx",
       "actionId": "nginx.check-active",
-      "hint": "systemctlにis-activeとサービス名を渡します。"
+      "hint": "systemctlにis-activeとサービス名nginxを渡します。"
     },
     {
       "id": "request-page",
       "title": "Webページへアクセス",
-      "description": "サーバー自身からnginxへHTTPリクエストを送ります。",
+      "description": "サーバー自身からnginxへHTTPリクエストを送り、Webページが返ってくるか確かめます。",
       "expectedInput": "curl http://localhost",
       "actionId": "nginx.request-localhost",
       "hint": "curlでhttp://localhostへアクセスします。"

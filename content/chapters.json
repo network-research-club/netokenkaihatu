@@ -1,0 +1,12 @@
+{
+  "recommendedChapterId": "web-server",
+  "chapters": [
+    {
+      "id": "web-server",
+      "number": 1,
+      "title": "Webサーバー構築",
+      "description": "nginxを使って、Webページを返すサーバーを立ち上げます。",
+      "lessonIds": ["intro-web-server"]
+    }
+  ]
+}

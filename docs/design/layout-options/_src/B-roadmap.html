@@ -1,0 +1,101 @@
+<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Noto Sans JP","Yu Gothic UI",sans-serif;background:#e9eef5;color:#0f172a;width:1440px;height:1080px;overflow:hidden;
+  background-image:radial-gradient(#cfd8e3 1px,transparent 1px);background-size:24px 24px}
+.board{display:flex;gap:28px;padding:40px 48px;height:100%}
+.col{display:flex;flex-direction:column;gap:14px}
+.cap{font-size:13px;letter-spacing:.18em;color:#475569;font-weight:600}
+.cap b{color:#1d4ed8}
+.phone{width:390px;height:844px;border-radius:52px;background:#0f172a;padding:10px;box-shadow:0 30px 60px -20px rgba(15,23,42,.35)}
+.screen{width:100%;height:100%;border-radius:42px;overflow:hidden;background:#f7f9fc;display:flex;flex-direction:column;position:relative}
+.status{height:40px;display:flex;justify-content:space-between;align-items:center;padding:6px 30px 0;font-size:14px;font-weight:600;flex:none}
+.status i{display:inline-block;width:24px;height:11px;border:1.5px solid #0f172a;border-radius:3px;position:relative}
+.status i:after{content:"";position:absolute;inset:1.5px;right:5px;background:#0f172a;border-radius:1px}
+.body{flex:1;overflow:hidden;position:relative}
+.nav{height:76px;flex:none;border-top:1px solid #e2e8f0;background:#fff;display:flex;justify-content:space-around;align-items:center;padding-bottom:8px}
+.nav span{width:72px;height:46px;border-radius:14px;display:grid;place-items:center;color:#64748b}
+.nav span.on{background:#dbe7fe;color:#1d4ed8}
+.arrow{align-self:center;display:flex;flex-direction:column;align-items:center;gap:6px;color:#1d4ed8;font-size:12px;letter-spacing:.2em;font-weight:700;margin-top:40px}
+.arrow svg{width:56px}
+.notes{flex:1;padding:6px 4px 0 8px;display:flex;flex-direction:column;gap:18px}
+.notes .kick{font-size:13px;letter-spacing:.2em;color:#1d4ed8;font-weight:700}
+.notes h1{font-size:34px;line-height:1.25;font-weight:800}
+.notes p.lead{font-size:15px;line-height:1.8;color:#334155}
+.notes h3{font-size:12px;letter-spacing:.2em;color:#64748b;font-weight:700;margin-bottom:8px}
+.notes ul{list-style:none;display:flex;flex-direction:column;gap:9px}
+.notes li{font-size:14.5px;line-height:1.6;padding-left:18px;position:relative;color:#1e293b}
+.notes li:before{content:"";position:absolute;left:0;top:8px;width:8px;height:8px;border-radius:2px;background:var(--dot,#1d4ed8)}
+.notes .pro li{--dot:#04a33a}.notes .con li{--dot:#e11d48}
+.notes .foot{margin-top:auto;font-size:12px;letter-spacing:.18em;color:#94a3b8}
+.btn{background:#04a33a;color:#fff;border-radius:14px;height:52px;display:flex;align-items:center;justify-content:center;gap:10px;font-size:18px;font-weight:700;box-shadow:0 4px 0 #037a2c}
+.bar{height:8px;border-radius:8px;background:#e2e8f0;overflow:hidden}.bar>i{display:block;height:100%;background:#1d4ed8;border-radius:8px}
+.pill{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;background:#e2e8f0;color:#475569;white-space:nowrap}
+
+  .hd{padding:6px 22px 12px;text-align:center}.hd small{font-size:12px;color:#64748b}.hd h2{font-size:22px;font-weight:800}
+  .chap{margin:0 18px;display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:10px 14px}
+  .chap .c{font-size:11px;font-weight:800;letter-spacing:.14em;color:#1d4ed8}.chap b{font-size:15px}
+  .chap .pg{margin-left:auto;font-size:12.5px;color:#64748b}
+  .map{position:relative;height:760px}
+  .map svg.road{position:absolute;inset:0}
+  .nd{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:6px;width:150px}
+  .nd .o{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;background:#f1f5f9;color:#94a3b8;border:2px dashed #cbd5e1;position:relative}
+  .nd b{background:#f7f9fc;padding:1px 6px;border-radius:6px;font-size:13px;font-weight:700;color:#94a3b8;text-align:center}
+  .nd.done .o{background:#04a33a;color:#fff;border:none;box-shadow:0 5px 0 #037a2c}.nd.done b{color:#0f172a}
+  .nd.now .o{width:86px;height:86px;background:#fff;border:none;color:#1d4ed8}
+  .nd.now .o .in{width:66px;height:66px;border-radius:50%;background:#1d4ed8;color:#fff;display:grid;place-items:center;box-shadow:0 5px 0 #1e3a8a}
+  .nd.now b{color:#0f172a;font-size:14px}
+  .bub{position:absolute;background:#0f172a;color:#fff;font-size:13px;font-weight:700;padding:8px 12px;border-radius:12px;white-space:nowrap;display:flex;gap:8px;align-items:center}
+  .bub:after{content:"";position:absolute;left:-6px;top:50%;margin-top:-6px;border:6px solid transparent;border-right-color:#0f172a;border-left:0}
+  .bub small{font-weight:400;opacity:.75}
+  .soon{position:absolute;right:-6px;top:-4px;font-size:10px}
+  /* detail */
+  .dh{display:flex;align-items:center;gap:14px;padding:4px 18px 16px;background:#fff;border-bottom:1px solid #e2e8f0}
+  .dh .bk{color:#1d4ed8}
+  .rg{width:58px;height:58px;position:relative;display:grid;place-items:center;font-weight:800;font-size:14px;flex:none}
+  .rg small{font-size:10px;color:#64748b;font-weight:600}
+  .dh h2{font-size:18px;font-weight:800}.dh p{font-size:12.5px;color:#64748b;margin-top:2px;display:flex;gap:5px;align-items:center}
+  .road2{position:relative;height:620px}
+  .sn{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:6px;width:190px;text-align:center}
+  .sn .o{width:68px;height:68px;border-radius:50%;display:grid;place-items:center;font-size:22px;font-weight:800;background:#e2e8f0;color:#94a3b8;box-shadow:0 5px 0 #cbd5e1}
+  .sn b{background:#f7f9fc;padding:1px 6px;border-radius:6px;font-size:13px;color:#64748b;font-weight:600;line-height:1.35}
+  .sn.done .o{background:#04a33a;color:#fff;box-shadow:0 5px 0 #037a2c}.sn.done b{color:#0f172a}
+  .sn.now .o{background:#1d4ed8;color:#fff;box-shadow:0 5px 0 #1e3a8a,0 0 0 8px #dbe7fe;width:78px;height:78px}.sn.now b{color:#0f172a;font-weight:800;max-width:130px}
+  .sn.goal .o{background:#fef3c7;color:#b45309;box-shadow:0 5px 0 #fcd34d}
+  .card{position:absolute;left:168px;top:120px;width:194px;background:#fff;border:1.5px solid #bcd2fb;border-radius:16px;padding:12px;box-shadow:0 10px 24px -12px rgba(29,78,216,.35)}
+  .card:before{content:"";position:absolute;left:-9px;top:34px;width:16px;height:16px;background:#fff;border-left:1.5px solid #bcd2fb;border-bottom:1.5px solid #bcd2fb;transform:rotate(45deg)}
+  .card small{font-size:11.5px;color:#1d4ed8;font-weight:700}.card div.t{font-size:15px;font-weight:800;margin:2px 0 10px}
+  .card .btn{height:44px;font-size:16px}
+  </style></head><body>
+<div class="board">
+  <div class="col"><div class="cap">① <b>LESSONS</b> / レッスン一覧</div><div class="phone"><div class="screen"><div class="status"><span>9:41</span><i></i></div><div class="body">
+    <div class="hd"><small>server assistant</small><h2>レッスン</h2></div>
+    <div class="map">
+      <svg class="road" width="370" height="760"><path d="M195,70 S110,170 110,210 S195,330 195,370 S280,445 280,485 S195,560 195,600 S110,675 110,715" fill="none" stroke="#cbd5e1" stroke-width="5" stroke-dasharray="2 11" stroke-linecap="round"/>
+        <path d="M195,70 S110,170 110,210" fill="none" stroke="#04a33a" stroke-width="5" stroke-linecap="round"/></svg>
+      <div class="nd done" style="left:195px;top:70px">
+        <div class="o"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><b>チュートリアル</b></div><div class="nd now" style="left:110px;top:210px">
+        <div class="o"><svg width="86" height="86" style="position:absolute;inset:0;transform:rotate(-90deg)"><circle cx="43" cy="43" r="39.5" fill="none" stroke="#e2e8f0" stroke-width="7"/><circle cx="43" cy="43" r="39.5" fill="none" stroke="#1d4ed8" stroke-width="7" stroke-linecap="round" stroke-dasharray="67.68704171825281 248.18581963359367"/></svg><div class="in"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg></div></div><b>Webサーバー構築</b></div><div class="nd " style="left:195px;top:370px">
+        <div class="o"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="8" r="4"/><path d="M3 21c0-4 3.5-6 7-6s7 2 7 6"/><path d="M16 6l2 2 4-4"/></svg></div><b>ユーザーと権限</b></div><div class="nd " style="left:280px;top:485px">
+        <div class="o"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="16" r="4"/><path d="M11 13l9-9M17 7l2.5 2.5"/></svg></div><b>SSHで接続する</b></div><div class="nd " style="left:195px;top:600px">
+        <div class="o"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg></div><b>ファイアウォール</b></div><div class="nd " style="left:110px;top:715px">
+        <div class="o"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/></svg></div><b>ログを読む</b></div>
+      <div class="bub" style="left:164px;top:188px">続きから <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg> <small>3/11</small></div>    </div>
+  </div><div class="nav"><span class=""><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h6a3 3 0 013 3v12a2 2 0 00-2-2H3z"/><path d="M21 5h-6a3 3 0 00-3 3v12a2 2 0 012-2h7z"/></svg></span><span class="on"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg></span><span class=""><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></span></div></div></div></div>
+  <div class="arrow"><svg viewBox="0 0 56 14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M2 7h50M45 2l6 5-6 5"/></svg>TAP</div>
+  <div class="col"><div class="cap">② <b>LESSON</b> / レッスン詳細</div><div class="phone"><div class="screen"><div class="status"><span>9:41</span><i></i></div><div class="dh"><span class="bk"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></span>
+    <div class="rg"><svg width="58" height="58" style="position:absolute;inset:0;transform:rotate(-90deg)"><circle cx="29" cy="29" r="26" fill="none" stroke="#e2e8f0" stroke-width="6"/><circle cx="29" cy="29" r="26" fill="none" stroke="#1d4ed8" stroke-width="6" stroke-linecap="round" stroke-dasharray="44.55349581454616 163.36281798666926"/></svg><div style="text-align:center;line-height:1">3<small>/11</small></div></div>
+    <div><h2>Webサーバー構築</h2><p><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg> ゴール：自作ページをスマホで開く</p></div></div>
+  <div class="body"><div class="road2">
+    <svg width="370" height="620" style="position:absolute;inset:0"><path d="M90,70 S90,155 90,195 S210,280 210,320 S110,390 110,430 S230,500 230,540" fill="none" stroke="#cbd5e1" stroke-width="5" stroke-dasharray="2 11" stroke-linecap="round"/><path d="M90,70 S90,155 90,195" fill="none" stroke="#04a33a" stroke-width="5" stroke-linecap="round"/></svg><div class="sn done " style="left:90px;top:70px"><div class="o"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><b>nginxをインストール</b></div><div class="sn now " style="left:90px;top:195px"><div class="o">2</div><b>起動して自動起動にする</b></div><div class="sn  " style="left:210px;top:320px"><div class="o">3</div><b>自作の index.html を置く</b></div><div class="sn  " style="left:110px;top:430px"><div class="o">4</div><b>サーバー内で開いて確認</b></div><div class="sn  goal" style="left:230px;top:540px"><div class="o"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg></div><b>スマホのブラウザで開く</b></div>
+    <div class="card"><small>次は 問4 ・ 約3分</small><div class="t">nginxを起動しよう</div><div class="btn">はじめる <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg></div></div>
+  </div></div><div class="nav"><span class=""><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h6a3 3 0 013 3v12a2 2 0 00-2-2H3z"/><path d="M21 5h-6a3 3 0 00-3 3v12a2 2 0 012-2h7z"/></svg></span><span class="on"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg></span><span class=""><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></span></div></div></div></div>
+  <div class="notes">
+    <div class="kick">OPTION B / ROADMAP</div>
+    <h1>案B<br>ロードマップ型</h1>
+    <p class="lead">レッスンもステップも「道」に並べ、どこまで進んだか・次はどこかを位置で見せる。ゲーム的な前進感を重視した案。</p>
+    <div><h3>POINTS</h3><ul><li>一覧：全レッスンを1本のジグザグの道で配置（章などの区切りはなし）</li><li>挑戦中のノードは進捗リング＋「続きから」吹き出し</li><li>詳細：5ステップを大きなノードで表示し、次の1問を吹き出しで案内</li><li>上部に進捗リングとゴールをまとめたコンパクトなヘッダー</li></ul></div>
+    <div class="pro"><h3>GOOD</h3><ul><li>進んでいる感覚が強く、続ける動機になる</li><li>順番がある教材（基礎→応用）と相性が良い</li></ul></div>
+    <div class="con"><h3>CONCERN</h3><ul><li>縦に長くなり、一覧性は下がる</li><li>「どこからでも始められる」方針とは見え方がぶつかる</li></ul></div>
+    <div class="foot">SERVER ASSISTANT · LAYOUT DRAFT · 2026-12-14</div>
+  </div>
+</div></body></html>

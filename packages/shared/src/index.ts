@@ -90,5 +90,24 @@ export interface LessonDefinition {
   description: string;
   estimatedMinutes: number;
   xp: number;
+  /**
+   * VM state that must be prepared before the lesson starts (e.g. "nginx-installed").
+   * Chapters can be taken in any order, so a lesson must not rely on earlier lessons.
+   */
+  requires: string[];
   steps: LessonStep[];
+}
+
+export interface ChapterDefinition {
+  id: string;
+  number: number;
+  title: string;
+  description: string;
+  lessonIds: string[];
+}
+
+export interface CourseDefinition {
+  /** Shown as the suggested starting point for learners who are unsure where to begin. */
+  recommendedChapterId: string;
+  chapters: ChapterDefinition[];
 }
