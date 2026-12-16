@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react';
 import { BackIcon, CheckIcon, CloseIcon, GlobeIcon, KeyboardIcon, MenuIcon, PulseIcon, ReloadIcon } from './icons';
 import { totalQuestions, type LessonMock } from './mockData';
+import { NginxMap } from './NginxMap';
 import { runCommand, type LogLine, type NginxState, type QuestionDef, type Token, type TokenKind } from './questions';
 
 const tokenClasses: Record<TokenKind, string> = {
@@ -43,6 +44,8 @@ export function PracticeScreen({
   const [keyboardMode, setKeyboardMode] = useState(false);
   const [typed, setTyped] = useState('');
   const [clearSheetOpen, setClearSheetOpen] = useState(false);
+  // On short screens, show the full serving path after a command.
+  const missionRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<HTMLDivElement>(null);
   const solved = question.isSolved(nginx);
   // 復習や先の問を解いても進捗は増えない
@@ -54,7 +57,10 @@ export function PracticeScreen({
 
   useEffect(() => {
     terminalRef.current?.scrollTo({ top: terminalRef.current.scrollHeight });
-  }, [log]);
+    if (log.length > question.initialLog.length && missionRef.current) {
+      missionRef.current.scrollTop = missionRef.current.scrollHeight;
+    }
+  }, [log, question.initialLog.length]);
 
   function execute(command: string) {
     if (!command.trim() || solved) return;
@@ -91,11 +97,6 @@ export function PracticeScreen({
     }
   }
 
-  const stateText = !nginx.active
-    ? 'nginx は停止中'
-    : nginx.enabled
-      ? 'nginx は起動中・自動起動 有効'
-      : 'nginx は起動中・自動起動 無効';
   const isDragging = swipeStartX.current !== null;
   const swipeProgress = Math.min(1, dragX / SWIPE_BACK_DISTANCE);
 
@@ -111,7 +112,7 @@ export function PracticeScreen({
       </div>
 
       <div
-        className={`relative z-10 flex h-full flex-col bg-slate-900 shadow-2xl ${isDragging ? '' : 'transition-transform duration-200'}`}
+        className={`relative z-10 flex h-full flex-col overflow-y-auto bg-slate-900 shadow-2xl ${isDragging ? '' : 'transition-transform duration-200'}`}
         style={{ transform: `translateX(${dragX}px)` }}
       >
         {/* 左端のスワイプ受け付け領域。ヘッダーのボタンと重ならないよう、ヘッダーより下に置く */}
@@ -153,39 +154,43 @@ export function PracticeScreen({
           </button>
         </header>
 
-        <div className="h-[42%] shrink-0 overflow-y-auto bg-slate-50">
+        <div
+          ref={panel === 'mission' ? missionRef : undefined}
+          className={`overflow-y-auto bg-slate-50 ${panel === 'mission' ? 'min-h-40 shrink' : 'h-[42%] min-h-40 shrink-0'}`}
+        >
           {panel === 'mission' && (
-            <div className="space-y-3 p-4">
-              <div className="rounded-2xl border border-slate-200 bg-white p-4">
+            <div className="m-2 rounded-2xl border border-slate-200 bg-white px-3 pb-3 pt-1">
+              <div className="flex items-center justify-between">
                 <p className="text-xs font-bold text-blue-700">ミッション</p>
-                <p className="mt-1.5 text-[15px] leading-7">{question.mission}</p>
+                {solved ? (
+                  <button
+                    type="button"
+                    onClick={() => setClearSheetOpen(true)}
+                    className="flex items-center gap-1 py-2 text-xs font-bold text-green-800"
+                  >
+                    <CheckIcon className="size-4" />
+                    ミッションクリア（次へ進む）
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    aria-expanded={showHint}
+                    onClick={() => setShowHint((current) => !current)}
+                    className="px-2 py-2 text-xs font-bold text-blue-700"
+                  >
+                    {showHint ? 'ヒントを閉じる' : 'ヒントを見る'}
+                  </button>
+                )}
               </div>
-              <p className="flex items-center gap-2 text-sm text-slate-600">
-                <span className={`size-2.5 rounded-full ${nginx.active ? 'bg-green-500' : 'bg-slate-400'}`} />
-                いまの状態：{stateText}
-              </p>
-              {solved ? (
-                <button
-                  type="button"
-                  onClick={() => setClearSheetOpen(true)}
-                  className="flex items-center gap-2 rounded-xl bg-green-50 px-4 py-2 text-sm font-bold text-green-800"
-                >
-                  <CheckIcon className="size-4" />
-                  ミッションクリア（次へ進む）
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setShowHint((current) => !current)}
-                  className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm"
-                >
-                  {showHint ? 'ヒントを閉じる' : 'ヒントを見る'}
-                </button>
-              )}
+              <p className="text-[15px] leading-6">{question.mission}</p>
               {showHint && !solved && (
-                <p className="rounded-xl bg-blue-50 p-3 text-sm leading-6 text-blue-900">{question.hint}</p>
+                <p className="mt-2 rounded-xl bg-blue-50 p-3 text-sm leading-6 text-blue-900">{question.hint}</p>
               )}
             </div>
+          )}
+
+          {panel === 'mission' && lesson.id === 'web-server' && (
+            <NginxMap active={nginx.active} enabled={nginx.enabled} />
           )}
 
           {panel === 'progress' && (
@@ -195,7 +200,7 @@ export function PracticeScreen({
           {panel === 'tools' && <ToolsPanel nginxActive={nginx.active} />}
         </div>
 
-        <div ref={terminalRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-3 font-mono text-[13px] leading-6">
+        <div ref={terminalRef} className="min-h-[clamp(5rem,14dvh,7.5rem)] flex-1 overflow-y-auto px-4 py-3 font-mono text-[13px] leading-6">
           {log.map((line, index) => (
             <p
               key={index}
@@ -239,7 +244,7 @@ export function PracticeScreen({
           </form>
         ) : (
           <>
-            <div className="flex min-h-14 flex-wrap items-center gap-2 border-t border-slate-800 bg-[#111b33] px-4 py-2.5 font-mono text-sm text-slate-400">
+            <div className="flex min-h-14 max-h-24 shrink-0 overflow-y-auto flex-wrap items-center gap-2 border-t border-slate-800 bg-[#111b33] px-4 py-2.5 font-mono text-sm text-slate-400">
               $
               {tokens.map((token, index) => (
                 <span key={index} className={`rounded-md px-2.5 py-1.5 text-white ${tokenClasses[token.kind]}`}>
@@ -250,7 +255,7 @@ export function PracticeScreen({
                 <span key={`slot-${index}`} className="h-8 w-12 rounded-md border border-dashed border-slate-600" />
               ))}
             </div>
-            <div className="flex flex-wrap gap-2 px-4 py-3">
+            <div className="flex flex-wrap gap-2 px-4 py-3 max-[360px]:px-2 max-[360px]:py-2">
               {[...question.initialTokens, ...question.palette]
                 .filter(
                   (token) =>
@@ -270,15 +275,15 @@ export function PracticeScreen({
           </>
         )}
 
-        <div className="flex gap-2 px-4 pb-5 pt-2">
+        <div className="flex gap-2 px-4 pb-5 pt-2 max-[360px]:px-2 max-[360px]:pb-2">
           <button
             type="button"
             onClick={() => setKeyboardMode((current) => !current)}
-            className={`flex flex-[1.5] items-center justify-center gap-2 rounded-xl border py-3 text-sm ${
+            className={`flex flex-[1.5] items-center justify-center gap-2 max-[360px]:gap-1 rounded-xl border py-3 text-sm ${
               keyboardMode ? 'border-blue-500 bg-blue-500/10 text-blue-200' : 'border-slate-700 text-slate-200'
             }`}
           >
-            <KeyboardIcon className="size-5" />
+            <KeyboardIcon className="size-5 max-[360px]:size-4" />
             {keyboardMode ? 'ボタン入力' : 'キーボード'}
           </button>
           <button
@@ -296,18 +301,18 @@ export function PracticeScreen({
             実行 ▶
           </button>
         </div>
-
-        {clearSheetOpen && (
-          <ClearSheet
-            questionNumber={questionNumber}
-            isLastQuestion={isLastQuestion}
-            hasNextQuestion={hasNextQuestion}
-            onNext={() => onSolved('next')}
-            onDetail={() => onSolved('detail')}
-            onClose={() => setClearSheetOpen(false)}
-          />
-        )}
       </div>
+
+      {clearSheetOpen && (
+        <ClearSheet
+          questionNumber={questionNumber}
+          isLastQuestion={isLastQuestion}
+          hasNextQuestion={hasNextQuestion}
+          onNext={() => onSolved('next')}
+          onDetail={() => onSolved('detail')}
+          onClose={() => setClearSheetOpen(false)}
+        />
+      )}
     </div>
   );
 }
