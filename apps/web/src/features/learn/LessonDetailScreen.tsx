@@ -184,26 +184,12 @@ export function LessonDetailScreen({
                           >
                             {questionTitle(lesson, number)}
                           </span>
-                          {done ? (
-                            isPlayable(number) ? (
-                              <button
-                                type="button"
-                                onClick={() => onStartQuestion(number)}
-                                className="px-1 text-xs font-bold text-slate-500 underline"
-                              >
-                                復習
-                              </button>
-                            ) : (
-                              <span className="px-1 text-xs text-slate-300">復習</span>
-                            )
-                          ) : (
-                            <PlayButton
-                              variant={isNext ? 'solid' : 'outline'}
-                              label={`問${number}をはじめる`}
-                              onClick={() => onStartQuestion(number)}
-                              disabled={!isPlayable(number)}
-                            />
-                          )}
+                          <PlayButton
+                            variant={isNext ? 'solid' : 'outline'}
+                            label={`問${number}をはじめる`}
+                            onClick={() => onStartQuestion(number)}
+                            disabled={!isPlayable(number)}
+                          />
                         </li>
                       );
                     })}
