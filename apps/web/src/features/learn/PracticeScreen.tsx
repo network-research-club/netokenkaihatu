@@ -1,5 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react';
-import { BackIcon, CheckIcon, CloseIcon, GlobeIcon, KeyboardIcon, MenuIcon, PulseIcon, ReloadIcon } from './icons';
+import {
+  BackIcon,
+  CheckIcon,
+  CloseIcon,
+  GlobeIcon,
+  KeyboardIcon,
+  MenuIcon,
+  PulseIcon,
+  ReloadIcon,
+  SideChevronIcon,
+} from './icons';
 import { totalQuestions, type LessonMock } from './mockData';
 import { runCommand, type LogLine, type NginxState, type QuestionDef, type Token, type TokenKind } from './questions';
 
@@ -11,10 +21,22 @@ const tokenClasses: Record<TokenKind, string> = {
   option: 'bg-violet-700',
 };
 
+/** アイコン列の開閉を覚えておく localStorage のキー */
+const TOOLS_RAIL_OPEN_KEY = 'practice.toolsRailOpen';
+
+function readToolsRailOpen() {
+  try {
+    return window.localStorage.getItem(TOOLS_RAIL_OPEN_KEY) !== 'false';
+  } catch {
+    return true;
+  }
+}
+
 /** 左端からこの距離（px）以上スワイプしたら戻る */
 const SWIPE_BACK_DISTANCE = 90;
 
-type Panel = 'mission' | 'tools' | 'progress';
+type Panel = 'mission' | 'progress';
+type Tool = 'browser' | 'status';
 export type AfterClear = 'next' | 'detail';
 
 export function PracticeScreen({
@@ -36,6 +58,21 @@ export function PracticeScreen({
   const total = totalQuestions(lesson);
   const isLastQuestion = questionNumber >= total;
   const [panel, setPanel] = useState<Panel>('mission');
+  // 左のアイコン列で選んでいる道具。null ならミッションを出す。問ごとに選択なしから始める
+  const [tool, setTool] = useState<Tool | null>(null);
+  // アイコン列の開閉。前の状態を覚えておき、次の問や再読み込みのあとも引き継ぐ
+  const [railOpen, setRailOpen] = useState(readToolsRailOpen);
+
+  function changeRailOpen(open: boolean) {
+    setRailOpen(open);
+    // 閉じたときは道具の選択も外して、ミッションを見せる
+    if (!open) setTool(null);
+    try {
+      window.localStorage.setItem(TOOLS_RAIL_OPEN_KEY, String(open));
+    } catch {
+      // 保存できない環境では、この画面を開いている間だけ覚える
+    }
+  }
   const [tokens, setTokens] = useState<Token[]>(question.initialTokens);
   const [log, setLog] = useState<LogLine[]>(question.initialLog);
   const [nginx, setNginx] = useState<NginxState>(question.initialState);
@@ -114,25 +151,9 @@ export function PracticeScreen({
         className={`relative z-10 flex h-full flex-col bg-slate-900 shadow-2xl ${isDragging ? '' : 'transition-transform duration-200'}`}
         style={{ transform: `translateX(${dragX}px)` }}
       >
-        {/* 左端のスワイプ受け付け領域。ヘッダーのボタンと重ならないよう、ヘッダーより下に置く */}
-        <div
-          className="absolute bottom-0 left-0 top-14 z-30 w-4 touch-none"
-          onPointerDown={handleSwipeStart}
-          onPointerMove={handleSwipeMove}
-          onPointerUp={handleSwipeEnd}
-          onPointerCancel={handleSwipeEnd}
-          aria-hidden="true"
-        />
 
         <header className="grid grid-cols-[2.5rem_1fr_2.5rem] items-center border-b border-slate-200 bg-white px-2 pb-2.5 pt-3">
-          <button
-            type="button"
-            aria-label={panel === 'tools' ? 'ツールを閉じる' : 'ツールを開く'}
-            onClick={() => setPanel(panel === 'tools' ? 'mission' : 'tools')}
-            className="grid size-10 place-items-center text-slate-900"
-          >
-            {panel === 'tools' ? <CloseIcon className="size-6" /> : <MenuIcon className="size-6" />}
-          </button>
+          <span aria-hidden="true" />
           <div className="text-center">
             <p className="text-[11px] text-slate-500">
               {lesson.title}・{questionNumber} / {total}
@@ -153,148 +174,187 @@ export function PracticeScreen({
           </button>
         </header>
 
-        <div className="h-[42%] shrink-0 overflow-y-auto bg-slate-50">
-          {panel === 'mission' && (
-            <div className="space-y-3 p-4">
-              <div className="rounded-2xl border border-slate-200 bg-white p-4">
-                <p className="text-xs font-bold text-blue-700">ミッション</p>
-                <p className="mt-1.5 text-[15px] leading-7">{question.mission}</p>
-              </div>
-              <p className="flex items-center gap-2 text-sm text-slate-600">
-                <span className={`size-2.5 rounded-full ${nginx.active ? 'bg-green-500' : 'bg-slate-400'}`} />
-                いまの状態：{stateText}
-              </p>
-              {solved ? (
-                <button
-                  type="button"
-                  onClick={() => setClearSheetOpen(true)}
-                  className="flex items-center gap-2 rounded-xl bg-green-50 px-4 py-2 text-sm font-bold text-green-800"
-                >
-                  <CheckIcon className="size-4" />
-                  ミッションクリア（次へ進む）
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setShowHint((current) => !current)}
-                  className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm"
-                >
-                  {showHint ? 'ヒントを閉じる' : 'ヒントを見る'}
-                </button>
-              )}
-              {showHint && !solved && (
-                <p className="rounded-xl bg-blue-50 p-3 text-sm leading-6 text-blue-900">{question.hint}</p>
-              )}
-            </div>
-          )}
-
-          {panel === 'progress' && (
-            <ProgressPanel lesson={lesson} solvedCount={solvedCount} total={total} onExit={onExit} />
-          )}
-
-          {panel === 'tools' && <ToolsPanel nginxActive={nginx.active} />}
-        </div>
-
-        <div ref={terminalRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-3 font-mono text-[13px] leading-6">
-          {log.map((line, index) => (
-            <p
-              key={index}
-              className={
-                line.tone === 'prompt'
-                  ? 'text-slate-100'
-                  : line.tone === 'error'
-                    ? 'text-rose-300'
-                    : line.tone === 'success'
-                      ? 'text-green-400'
-                      : line.tone === 'muted'
-                        ? 'text-slate-400'
-                        : 'text-slate-200'
-              }
-            >
-              {line.tone === 'prompt' && <Prompt />}
-              {line.text}
-            </p>
-          ))}
-          <p>
-            <Prompt />
-          </p>
-        </div>
-
-        {keyboardMode ? (
-          <form
-            onSubmit={handleTypedSubmit}
-            className="flex items-center gap-2 border-t border-slate-800 bg-[#111b33] px-4 py-2.5"
-          >
-            <span className="font-mono text-slate-400">$</span>
-            <input
-              autoFocus
-              value={typed}
-              onChange={(event) => setTyped(event.target.value)}
-              placeholder="コマンドを入力"
-              autoCapitalize="off"
-              autoCorrect="off"
-              spellCheck={false}
-              className="min-w-0 flex-1 rounded-md bg-slate-800 px-2 py-1.5 font-mono text-sm text-white outline-none placeholder:text-slate-500 focus:ring-2 focus:ring-blue-500"
+        <div className="flex h-[42%] shrink-0 bg-slate-50">
+          {railOpen && (
+            <ToolsRail
+              tool={tool}
+              onSelect={(next) => {
+                // 選んでいる道具をもう一度押すと選択が外れ、ミッションに戻る
+                setTool((current) => (current === next ? null : next));
+                setPanel('mission');
+              }}
+              onClose={() => changeRailOpen(false)}
             />
-          </form>
-        ) : (
-          <>
-            <div className="flex min-h-14 flex-wrap items-center gap-2 border-t border-slate-800 bg-[#111b33] px-4 py-2.5 font-mono text-sm text-slate-400">
-              $
-              {tokens.map((token, index) => (
-                <span key={index} className={`rounded-md px-2.5 py-1.5 text-white ${tokenClasses[token.kind]}`}>
-                  {token.label}
-                </span>
-              ))}
-              {Array.from({ length: Math.max(1, 4 - tokens.length) }, (_, index) => (
-                <span key={`slot-${index}`} className="h-8 w-12 rounded-md border border-dashed border-slate-600" />
-              ))}
-            </div>
-            <div className="flex flex-wrap gap-2 px-4 py-3">
-              {[...question.initialTokens, ...question.palette]
-                .filter(
-                  (token) =>
-                    !question.initialTokens.includes(token) || !tokens.some((used) => used.label === token.label),
-                )
-                .map((token) => (
-                  <button
-                    key={token.label}
-                    type="button"
-                    onClick={() => setTokens((current) => [...current, token])}
-                    className={`rounded-lg px-3 py-2 font-mono text-sm text-white active:scale-95 ${tokenClasses[token.kind]}`}
-                  >
-                    {token.label}
-                  </button>
-                ))}
-            </div>
-          </>
-        )}
+          )}
+          <div className="relative min-w-0 flex-1">
+            {!railOpen && (
+              // 閉じているときは、左下の端に「＞」のつまみを中身に重ねて出す（＜と同じく下に置く）
+              <button
+                type="button"
+                aria-label="道具のアイコン列を開く"
+                onClick={() => changeRailOpen(true)}
+                className="absolute bottom-3 left-0 z-10 grid h-10 w-6 place-items-center rounded-r-xl border border-l-0 border-slate-200 bg-white text-slate-700 shadow-md active:bg-slate-100"
+              >
+                <SideChevronIcon direction="right" className="size-5" />
+              </button>
+            )}
+            <div className="h-full overflow-y-auto">
+            {panel === 'mission' && tool !== null && <ToolContent tool={tool} nginxActive={nginx.active} />}
 
-        <div className="flex gap-2 px-4 pb-5 pt-2">
-          <button
-            type="button"
-            onClick={() => setKeyboardMode((current) => !current)}
-            className={`flex flex-[1.5] items-center justify-center gap-2 rounded-xl border py-3 text-sm ${
-              keyboardMode ? 'border-blue-500 bg-blue-500/10 text-blue-200' : 'border-slate-700 text-slate-200'
-            }`}
-          >
-            <KeyboardIcon className="size-5" />
-            {keyboardMode ? 'ボタン入力' : 'キーボード'}
-          </button>
-          <button
-            type="button"
-            onClick={() => (keyboardMode ? setTyped('') : setTokens((current) => current.slice(0, -1)))}
-            className="flex-1 rounded-xl border border-slate-700 py-3 text-sm text-slate-200"
-          >
-            消す
-          </button>
-          <button
-            type="button"
-            onClick={() => execute(keyboardMode ? typed : tokens.map((token) => token.label).join(' '))}
-            className="flex-[1.3] rounded-xl bg-green-600 py-3 text-base font-bold text-white active:bg-green-700"
-          >
-            実行 ▶
-          </button>
+            {panel === 'mission' && tool === null && (
+              <div className="space-y-3 p-4">
+                <div className="rounded-2xl border border-slate-200 bg-white p-4">
+                  <p className="text-xs font-bold text-blue-700">ミッション</p>
+                  <p className="mt-1.5 text-[15px] leading-7">{question.mission}</p>
+                </div>
+                <p className="flex items-center gap-2 text-sm text-slate-600">
+                  <span className={`size-2.5 rounded-full ${nginx.active ? 'bg-green-500' : 'bg-slate-400'}`} />
+                  いまの状態：{stateText}
+                </p>
+                {solved ? (
+                  <button
+                    type="button"
+                    onClick={() => setClearSheetOpen(true)}
+                    className="flex items-center gap-2 rounded-xl bg-green-50 px-4 py-2 text-sm font-bold text-green-800"
+                  >
+                    <CheckIcon className="size-4" />
+                    ミッションクリア（次へ進む）
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setShowHint((current) => !current)}
+                    className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm"
+                  >
+                    {showHint ? 'ヒントを閉じる' : 'ヒントを見る'}
+                  </button>
+                )}
+                {showHint && !solved && (
+                  <p className="rounded-xl bg-blue-50 p-3 text-sm leading-6 text-blue-900">{question.hint}</p>
+                )}
+              </div>
+            )}
+
+            {panel === 'progress' && (
+              <ProgressPanel lesson={lesson} solvedCount={solvedCount} total={total} onExit={onExit} />
+            )}
+
+            </div>
+          </div>
+        </div>
+
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          {/* 左端のスワイプ受け付け領域。上のアイコン列と重ならないよう、ターミナルより下だけに置く */}
+          <div
+            className="absolute inset-y-0 left-0 z-30 w-4 touch-none"
+            onPointerDown={handleSwipeStart}
+            onPointerMove={handleSwipeMove}
+            onPointerUp={handleSwipeEnd}
+            onPointerCancel={handleSwipeEnd}
+            aria-hidden="true"
+          />
+
+          <div ref={terminalRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-3 font-mono text-[13px] leading-6">
+            {log.map((line, index) => (
+              <p
+                key={index}
+                className={
+                  line.tone === 'prompt'
+                    ? 'text-slate-100'
+                    : line.tone === 'error'
+                      ? 'text-rose-300'
+                      : line.tone === 'success'
+                        ? 'text-green-400'
+                        : line.tone === 'muted'
+                          ? 'text-slate-400'
+                          : 'text-slate-200'
+                }
+              >
+                {line.tone === 'prompt' && <Prompt />}
+                {line.text}
+              </p>
+            ))}
+            <p>
+              <Prompt />
+            </p>
+          </div>
+
+          {keyboardMode ? (
+            <form
+              onSubmit={handleTypedSubmit}
+              className="flex items-center gap-2 border-t border-slate-800 bg-[#111b33] px-4 py-2.5"
+            >
+              <span className="font-mono text-slate-400">$</span>
+              <input
+                autoFocus
+                value={typed}
+                onChange={(event) => setTyped(event.target.value)}
+                placeholder="コマンドを入力"
+                autoCapitalize="off"
+                autoCorrect="off"
+                spellCheck={false}
+                className="min-w-0 flex-1 rounded-md bg-slate-800 px-2 py-1.5 font-mono text-sm text-white outline-none placeholder:text-slate-500 focus:ring-2 focus:ring-blue-500"
+              />
+            </form>
+          ) : (
+            <>
+              <div className="flex min-h-14 flex-wrap items-center gap-2 border-t border-slate-800 bg-[#111b33] px-4 py-2.5 font-mono text-sm text-slate-400">
+                $
+                {tokens.map((token, index) => (
+                  <span key={index} className={`rounded-md px-2.5 py-1.5 text-white ${tokenClasses[token.kind]}`}>
+                    {token.label}
+                  </span>
+                ))}
+                {Array.from({ length: Math.max(1, 4 - tokens.length) }, (_, index) => (
+                  <span key={`slot-${index}`} className="h-8 w-12 rounded-md border border-dashed border-slate-600" />
+                ))}
+              </div>
+              <div className="flex flex-wrap gap-2 px-4 py-3">
+                {[...question.initialTokens, ...question.palette]
+                  .filter(
+                    (token) =>
+                      !question.initialTokens.includes(token) || !tokens.some((used) => used.label === token.label),
+                  )
+                  .map((token) => (
+                    <button
+                      key={token.label}
+                      type="button"
+                      onClick={() => setTokens((current) => [...current, token])}
+                      className={`rounded-lg px-3 py-2 font-mono text-sm text-white active:scale-95 ${tokenClasses[token.kind]}`}
+                    >
+                      {token.label}
+                    </button>
+                  ))}
+              </div>
+            </>
+          )}
+
+          <div className="flex gap-2 px-4 pb-5 pt-2">
+            <button
+              type="button"
+              onClick={() => setKeyboardMode((current) => !current)}
+              className={`flex flex-[1.5] items-center justify-center gap-2 rounded-xl border py-3 text-sm ${
+                keyboardMode ? 'border-blue-500 bg-blue-500/10 text-blue-200' : 'border-slate-700 text-slate-200'
+              }`}
+            >
+              <KeyboardIcon className="size-5" />
+              {keyboardMode ? 'ボタン入力' : 'キーボード'}
+            </button>
+            <button
+              type="button"
+              onClick={() => (keyboardMode ? setTyped('') : setTokens((current) => current.slice(0, -1)))}
+              className="flex-1 rounded-xl border border-slate-700 py-3 text-sm text-slate-200"
+            >
+              消す
+            </button>
+            <button
+              type="button"
+              onClick={() => execute(keyboardMode ? typed : tokens.map((token) => token.label).join(' '))}
+              className="flex-[1.3] rounded-xl bg-green-600 py-3 text-base font-bold text-white active:bg-green-700"
+            >
+              実行 ▶
+            </button>
+          </div>
         </div>
 
         {clearSheetOpen && (
@@ -439,76 +499,96 @@ function Prompt() {
   );
 }
 
-function ToolsPanel({ nginxActive }: { nginxActive: boolean }) {
-  const [tool, setTool] = useState<'browser' | 'status'>('browser');
+/** 演習画面の左に常に出しておく道具のアイコン列 */
+function ToolsRail({
+  tool,
+  onSelect,
+  onClose,
+}: {
+  tool: Tool | null;
+  onSelect: (tool: Tool) => void;
+  onClose: () => void;
+}) {
+  return (
+    <nav className="flex w-14 shrink-0 flex-col items-center gap-2 border-r border-slate-200 bg-slate-100 pb-2 pt-3">
+      {[
+        { id: 'browser' as const, label: 'ブラウザ', icon: <GlobeIcon className="size-6" /> },
+        { id: 'status' as const, label: '状態', icon: <PulseIcon className="size-6" /> },
+      ].map((item) => (
+        <button
+          key={item.id}
+          type="button"
+          onClick={() => onSelect(item.id)}
+          aria-label={item.label}
+          aria-pressed={tool === item.id}
+          title={item.label}
+          className={`grid size-11 place-items-center rounded-xl ${
+            tool === item.id ? 'bg-blue-100 text-blue-700' : 'text-slate-500'
+          }`}
+        >
+          {item.icon}
+        </button>
+      ))}
+      {/* 閉じるボタンは常に列の一番下に置く */}
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="道具のアイコン列を閉じる"
+        title="閉じる"
+        className="mt-auto grid size-9 place-items-center rounded-xl text-slate-500 active:bg-slate-200"
+      >
+        <SideChevronIcon direction="left" className="size-5" />
+      </button>
+    </nav>
+  );
+}
+
+function ToolContent({ tool, nginxActive }: { tool: Tool; nginxActive: boolean }) {
   const [reloadedActive, setReloadedActive] = useState(nginxActive);
 
-  return (
-    <div className="flex h-full">
-      <nav className="flex w-[4.25rem] shrink-0 flex-col items-center gap-2 border-r border-slate-200 bg-slate-100 py-3">
-        {[
-          { id: 'browser' as const, label: 'ブラウザ', icon: <GlobeIcon className="size-6" /> },
-          { id: 'status' as const, label: '状態', icon: <PulseIcon className="size-6" /> },
-        ].map((item) => (
+  return tool === 'browser' ? (
+      <div className="flex h-full min-w-0 flex-col bg-white">
+        <div className="flex items-center gap-2 border-b border-slate-200 p-2">
+          <span className="min-w-0 flex-1 truncate rounded-lg bg-slate-100 px-3 py-2 font-mono text-xs">
+            http://localhost/
+          </span>
           <button
-            key={item.id}
             type="button"
-            onClick={() => setTool(item.id)}
-            className={`flex w-14 flex-col items-center gap-1 whitespace-nowrap rounded-xl py-2 text-[10px] ${
-              tool === item.id ? 'bg-blue-100 font-bold text-blue-700' : 'text-slate-500'
-            }`}
+            aria-label="再読み込み"
+            onClick={() => setReloadedActive(nginxActive)}
+            className="grid size-9 place-items-center rounded-lg border border-slate-300"
           >
-            {item.icon}
-            {item.label}
+            <ReloadIcon className="size-5" />
           </button>
-        ))}
-      </nav>
-
-      {tool === 'browser' ? (
-        <div className="flex min-w-0 flex-1 flex-col bg-white">
-          <div className="flex items-center gap-2 border-b border-slate-200 p-2">
-            <span className="min-w-0 flex-1 truncate rounded-lg bg-slate-100 px-3 py-2 font-mono text-xs">
-              http://localhost/
-            </span>
-            <button
-              type="button"
-              aria-label="再読み込み"
-              onClick={() => setReloadedActive(nginxActive)}
-              className="grid size-9 place-items-center rounded-lg border border-slate-300"
-            >
-              <ReloadIcon className="size-5" />
-            </button>
-          </div>
-          <div className="grid flex-1 place-items-center p-4 text-center">
-            {reloadedActive ? (
-              <div>
-                <p className="text-lg font-bold">Welcome to nginx!</p>
-                <p className="mt-1 text-xs text-slate-500">nginxが応答しています。</p>
-              </div>
-            ) : (
-              <div>
-                <p className="font-bold">このサイトにアクセスできません</p>
-                <p className="mt-1 text-xs leading-5 text-slate-500">
-                  localhost で接続が拒否されました。
-                  <br />
-                  Webサーバーが動いていないようです。
-                </p>
-              </div>
-            )}
-          </div>
         </div>
-      ) : (
-        <div className="flex-1 space-y-2 p-4 text-sm">
-          <p className="font-bold">サービスの状態</p>
-          <p className="flex items-center justify-between rounded-lg bg-white p-3 font-mono">
-            nginx
-            <span className={nginxActive ? 'text-green-700' : 'text-slate-500'}>
-              {nginxActive ? 'active' : 'inactive'}
-            </span>
-          </p>
-          <p className="text-xs text-slate-400">ログ・ファイル・ネットワークはモックでは未実装です。</p>
+        <div className="grid flex-1 place-items-center p-4 text-center">
+          {reloadedActive ? (
+            <div>
+              <p className="text-lg font-bold">Welcome to nginx!</p>
+              <p className="mt-1 text-xs text-slate-500">nginxが応答しています。</p>
+            </div>
+          ) : (
+            <div>
+              <p className="font-bold">このサイトにアクセスできません</p>
+              <p className="mt-1 text-xs leading-5 text-slate-500">
+                localhost で接続が拒否されました。
+                <br />
+                Webサーバーが動いていないようです。
+              </p>
+            </div>
+          )}
         </div>
-      )}
-    </div>
+      </div>
+    ) : (
+      <div className="space-y-2 p-4 text-sm">
+        <p className="font-bold">サービスの状態</p>
+        <p className="flex items-center justify-between rounded-lg bg-white p-3 font-mono">
+          nginx
+          <span className={nginxActive ? 'text-green-700' : 'text-slate-500'}>
+            {nginxActive ? 'active' : 'inactive'}
+          </span>
+        </p>
+        <p className="text-xs text-slate-400">ログ・ファイル・ネットワークはモックでは未実装です。</p>
+      </div>
   );
 }
