@@ -1,9 +1,235 @@
-import 'dotenv/config';
+import {
+  type SshTestActionId,
+  type WorkerClaimResponse,
+  type WorkerCompletionRequest,
+} from '@server-assistant/shared';
+import dotenv from 'dotenv';
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { Client, type ConnectConfig } from 'ssh2';
 
-const pollInterval = Number(process.env.SSH_WORKER_POLL_INTERVAL_MS ?? 2000);
+const rootEnvPath = fileURLToPath(new URL('../../../.env', import.meta.url));
+dotenv.config({ path: rootEnvPath, quiet: true });
 
-console.log('server-assistant SSH worker is ready (connections are disabled until configured)');
+const apiBaseUrl = requiredEnv('SSH_WORKER_API_BASE_URL').replace(/\/$/, '');
+const workerToken = requiredEnv('SSH_WORKER_TOKEN');
+const privateKeyPath = requiredEnv('SSH_PRIVATE_KEY_PATH');
+const credentialRef = requiredEnv('SSH_CREDENTIAL_REF');
+const expectedFingerprint = requiredEnv('SSH_KNOWN_HOST_FINGERPRINT');
+const pollInterval = positiveNumber(process.env.SSH_WORKER_POLL_INTERVAL_MS, 2000);
+const connectTimeout = positiveNumber(process.env.SSH_CONNECT_TIMEOUT_MS, 10_000);
+const commandTimeout = Math.min(positiveNumber(process.env.SSH_COMMAND_TIMEOUT_MS, 20_000), 30_000);
+const installCommandTimeout = Math.min(positiveNumber(process.env.SSH_INSTALL_TIMEOUT_MS, 300_000), 300_000);
+const maxOutputBytes = 65_536;
 
-setInterval(() => {
-  // Supabaseから許可済みジョブを取得する処理を次の段階で実装します。
-}, pollInterval);
+const commandByAction: Record<SshTestActionId, string> = {
+  'identity.check-user': 'whoami',
+  'identity.check-hostname': 'hostname',
+  'filesystem.print-working-directory': 'pwd',
+  'nginx.install-and-start': 'sudo -n /usr/local/sbin/server-assistant-nginx-install',
+  'nginx.verify-running':
+    "systemctl is-enabled nginx && systemctl is-active nginx && nginx -v && curl --fail --silent --show-error --max-time 5 http://127.0.0.1/ >/dev/null && printf 'HTTP check: ok\\n'",
+};
+
+const privateKey = await readFile(privateKeyPath);
+
+console.log('server-assistant SSH worker is ready');
+void pollForever();
+
+async function pollForever() {
+  for (;;) {
+    try {
+      const claimed = await apiRequest<WorkerClaimResponse>('/api/worker/jobs/claim', { method: 'POST' });
+      if (claimed.job) {
+        console.log(`claimed SSH job ${claimed.job.id}`);
+        const completion = await executeJob(claimed.job);
+        await apiRequest(`/api/worker/jobs/${claimed.job.id}/complete`, {
+          method: 'POST',
+          body: JSON.stringify(completion),
+        });
+        console.log(`completed SSH job ${claimed.job.id} with ${completion.status}`);
+        continue;
+      }
+    } catch (error) {
+      console.error('worker poll failed', error instanceof Error ? error.message : error);
+    }
+    await delay(pollInterval);
+  }
+}
+
+async function executeJob(job: NonNullable<WorkerClaimResponse['job']>): Promise<WorkerCompletionRequest> {
+  const startedAt = Date.now();
+  if (job.target.credentialRef !== credentialRef) {
+    return failedCompletion(startedAt, 'CREDENTIAL_REF_MISMATCH');
+  }
+
+  const command = commandByAction[job.actionId];
+  if (!command) return failedCompletion(startedAt, 'ACTION_NOT_ALLOWED');
+
+  try {
+    const result = await runSshCommand(
+      {
+        host: job.target.host,
+        port: job.target.port,
+        username: job.target.username,
+        privateKey,
+        readyTimeout: connectTimeout,
+        hostVerifier: (key: Buffer) => fingerprint(key) === expectedFingerprint,
+      },
+      command,
+      job.actionId === 'nginx.install-and-start' ? installCommandTimeout : commandTimeout,
+    );
+
+    return {
+      status: result.timedOut ? 'timed_out' : result.exitCode === 0 ? 'succeeded' : 'failed',
+      exitCode: result.exitCode,
+      stdout: result.stdout,
+      stderr: result.stderr,
+      outputTruncated: result.outputTruncated,
+      durationMs: Math.min(Date.now() - startedAt, 300_000),
+      ...(result.timedOut ? { errorCode: 'COMMAND_TIMEOUT' } : {}),
+    };
+  } catch (error) {
+    console.error(`SSH job ${job.id} failed`, error instanceof Error ? error.message : error);
+    return failedCompletion(startedAt, classifyError(error));
+  }
+}
+
+function runSshCommand(config: ConnectConfig, command: string, timeoutMs: number) {
+  return new Promise<{
+    exitCode: number | null;
+    stdout: string;
+    stderr: string;
+    outputTruncated: boolean;
+    timedOut: boolean;
+  }>((resolve, reject) => {
+    const client = new Client();
+    let settled = false;
+
+    const fail = (error: Error) => {
+      if (settled) return;
+      settled = true;
+      client.end();
+      reject(error);
+    };
+
+    client
+      .once('ready', () => {
+        client.exec(command, (error, stream) => {
+          if (error) {
+            fail(error);
+            return;
+          }
+
+          const stdout = limitedOutput();
+          const stderr = limitedOutput();
+          let timedOut = false;
+          const timer = setTimeout(() => {
+            timedOut = true;
+            stream.close();
+          }, timeoutMs);
+
+          stream.on('data', (chunk: Buffer | string) => stdout.add(chunk));
+          stream.stderr.on('data', (chunk: Buffer | string) => stderr.add(chunk));
+          stream.once('close', (code: number | null) => {
+            clearTimeout(timer);
+            if (settled) return;
+            settled = true;
+            client.end();
+            resolve({
+              exitCode: code,
+              stdout: stdout.text(),
+              stderr: stderr.text(),
+              outputTruncated: stdout.truncated() || stderr.truncated(),
+              timedOut,
+            });
+          });
+          stream.once('error', fail);
+        });
+      })
+      .once('error', fail)
+      .connect(config);
+  });
+}
+
+function limitedOutput() {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  let wasTruncated = false;
+
+  return {
+    add(value: Buffer | string) {
+      const chunk = Buffer.isBuffer(value) ? value : Buffer.from(value);
+      const remaining = maxOutputBytes - size;
+      if (remaining <= 0) {
+        wasTruncated = true;
+        return;
+      }
+      if (chunk.length > remaining) wasTruncated = true;
+      const accepted = chunk.subarray(0, remaining);
+      chunks.push(accepted);
+      size += accepted.length;
+    },
+    text: () => Buffer.concat(chunks, size).toString('utf8'),
+    truncated: () => wasTruncated,
+  };
+}
+
+function fingerprint(key: Buffer | string) {
+  return `SHA256:${createHash('sha256').update(key).digest('base64')}`;
+}
+
+function failedCompletion(startedAt: number, errorCode: string): WorkerCompletionRequest {
+  return {
+    status: 'failed',
+    exitCode: null,
+    stdout: '',
+    stderr: '',
+    outputTruncated: false,
+    durationMs: Math.min(Date.now() - startedAt, 300_000),
+    errorCode,
+  };
+}
+
+function classifyError(error: unknown) {
+  const message = error instanceof Error ? error.message.toLowerCase() : '';
+  if (message.includes('host verification failed')) return 'HOST_KEY_MISMATCH';
+  if (message.includes('authentication')) return 'SSH_AUTH_FAILED';
+  if (message.includes('timed out') || message.includes('timeout')) return 'SSH_CONNECT_TIMEOUT';
+  if (message.includes('refused')) return 'SSH_CONNECTION_REFUSED';
+  return 'SSH_EXECUTION_FAILED';
+}
+
+async function apiRequest<T = void>(path: string, init: RequestInit): Promise<T> {
+  const response = await fetch(`${apiBaseUrl}${path}`, {
+    ...init,
+    headers: {
+      'content-type': 'application/json',
+      'x-worker-token': workerToken,
+      ...init.headers,
+    },
+  });
+  if (!response.ok) {
+    const body = await response.text();
+    throw new Error(`API ${response.status}: ${body.slice(0, 300)}`);
+  }
+  if (response.status === 204) return undefined as T;
+  return (await response.json()) as T;
+}
+
+function requiredEnv(name: string) {
+  const value = process.env[name]?.trim();
+  if (!value) throw new Error(`${name} is required`);
+  return value;
+}
+
+function positiveNumber(value: string | undefined, fallback: number) {
+  const parsed = Number(value ?? fallback);
+  if (!Number.isFinite(parsed) || parsed <= 0) return fallback;
+  return parsed;
+}
+
+function delay(milliseconds: number) {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}

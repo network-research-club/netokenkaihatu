@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export DEBIAN_FRONTEND=noninteractive
+
+timeout --signal=TERM --kill-after=10s 120s apt-get update
+timeout --signal=TERM --kill-after=10s 120s apt-get install -y nginx
+systemctl enable --now nginx
+systemctl is-active --quiet nginx
+
+printf 'nginx install and startup: ok\n'

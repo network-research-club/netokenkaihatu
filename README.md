@@ -5,6 +5,7 @@
 ## 構成
 
 - `apps/web`: React + TypeScript + Vite + Tailwind CSS + Motion
+- `apps/ssh-test-web`: 既存フロントと分離したSSH・Nginx実連携テスト画面
 - `apps/api`: Node.js + Express + TypeScript
 - `apps/worker`: SSH実行を担当する常駐Node.jsワーカー
 - `packages/shared`: API・レッスン・ジョブの共通型
@@ -25,6 +26,7 @@ npm run dev
 
 - Web: <http://localhost:5173>
 - API health check: <http://localhost:3001/api/health>
+- SSH実連携テスト（独立アプリ）: <http://localhost:5174>
 
 ### ログイン機能の開発設定
 
@@ -57,10 +59,12 @@ npm run build
 - SSH接続時に既知のホスト鍵を検証する
 - 実行時間、出力量、同時実行数を制限する
 
-実VMへのSSH接続は、環境と権限設計を確定してから有効化します。
+VM 102へのSSH接続と、許可済みWeb操作によるNginxのインストール・自動起動テストの設定手順は`docs/ssh-test.md`を参照してください。実機で未確認の結果を成功として扱わないでください。
 
 ## 設計資料
 
 - `docs/architecture.md`: 利用セッション別VMと復旧方針
 - `docs/database-design.md`: Supabaseのテーブル、RLS、VM割り当て設計
 - `supabase/migrations/202612100001_initial_schema.sql`: 初期DBマイグレーション
+- `supabase/migrations/202612170001_ssh_test_pipeline.sql`: SSHジョブのclaim・完了処理
+- `docs/ssh-test.md`: 独立テスト画面、環境変数、VM 102のNginxテスト手順

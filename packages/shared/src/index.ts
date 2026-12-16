@@ -75,6 +75,92 @@ export interface CommandJob {
   completedAt?: string;
 }
 
+export const SSH_TEST_ACTIONS = [
+  {
+    id: 'identity.check-user',
+    command: 'whoami',
+    label: '実行ユーザーを確認',
+  },
+  {
+    id: 'identity.check-hostname',
+    command: 'hostname',
+    label: 'ホスト名を確認',
+  },
+  {
+    id: 'filesystem.print-working-directory',
+    command: 'pwd',
+    label: '現在のディレクトリを確認',
+  },
+  {
+    id: 'nginx.install-and-start',
+    command: 'sudo -n /usr/local/sbin/server-assistant-nginx-install',
+    label: 'Nginxをインストールして自動起動',
+  },
+  {
+    id: 'nginx.verify-running',
+    command: 'systemctl is-active nginx && curl http://127.0.0.1/',
+    label: 'NginxとローカルHTTP応答を確認',
+  },
+] as const;
+
+export type SshTestActionId = (typeof SSH_TEST_ACTIONS)[number]['id'];
+
+export interface SshTestConfigResponse {
+  targetLabel: string;
+  actions: ReadonlyArray<{
+    id: SshTestActionId;
+    command: string;
+    label: string;
+  }>;
+}
+
+export interface SshTestJobRequest {
+  actionId: SshTestActionId;
+}
+
+export interface SshTestJobResponse {
+  job: {
+    id: string;
+    actionId: SshTestActionId;
+    status: CommandJobStatus;
+    createdAt: string;
+    startedAt?: string;
+    completedAt?: string;
+    workerErrorCode?: string;
+    result?: {
+      exitCode: number | null;
+      stdout: string;
+      stderr: string;
+      outputTruncated: boolean;
+      durationMs: number;
+    };
+  };
+}
+
+export interface WorkerClaimResponse {
+  job: null | {
+    id: string;
+    actionId: SshTestActionId;
+    timeoutAt: string;
+    target: {
+      host: string;
+      port: number;
+      username: string;
+      credentialRef: string | null;
+    };
+  };
+}
+
+export interface WorkerCompletionRequest {
+  status: Extract<CommandJobStatus, 'succeeded' | 'failed' | 'timed_out'>;
+  exitCode: number | null;
+  stdout: string;
+  stderr: string;
+  outputTruncated: boolean;
+  durationMs: number;
+  errorCode?: string;
+}
+
 export interface LessonStep {
   id: string;
   title: string;
