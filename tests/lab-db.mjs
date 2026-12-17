@@ -1,0 +1,70 @@
+/* global crypto, console, process */
+import {PGlite} from '@electric-sql/pglite'
+import fs from 'node:fs'
+import assert from 'node:assert/strict'
+const db = new PGlite()
+const run=async(sql,args=[])=> (await db.query(sql,args)).rows[0]
+try {
+await db.exec("create role anon;create role authenticated;create role service_role bypassrls; create schema auth;create table auth.users(id uuid primary key,raw_user_meta_data jsonb,email text);create function auth.uid() returns uuid language sql as 'select current_setting(''app.uid'')::uuid';")
+for(const f of fs.readdirSync('supabase/migrations').sort()) await db.exec(fs.readFileSync('supabase/migrations/'+f,'utf8'))
+const users=[]
+for(let i=0;i<3;i++)users.push((await run("insert into auth.users(id,email) values(gen_random_uuid(),'test@local') returning id")).id)
+await db.exec("insert into lab_hosts(name,host_type,status) values('h','shared','online');insert into vm_instances(lab_host_id,name,status,ssh_host,ssh_username) select id,n,'available','test','ubuntu' from lab_hosts cross join (values('101'),('102')) t(n);")
+const start=i=>run("select * from start_learning_session($1,'intro-web-server')",[users[i]])
+const s=await start(0),other=await start(1)
+assert.equal((await start(0)).id,s.id)
+await assert.rejects(start(2),/NO_VM_AVAILABLE/)
+const life=(kind,id,result=null)=>run('select lab_lifecycle($1,$2,$3) x',[kind,id,result]).then(r=>r.x)
+const checks={sshReachable:true,nginxInstalled:true,nginxActive:false,nginxEnabled:false}
+const prep=await life('prepare',crypto.randomUUID())
+await life('prepare',prep.id,{...prep,status:'succeeded',checks})
+const user=(await run("select user_id from learning_sessions where status='active'")).user_id
+const session=user===users[0]?s:other
+const enqueue=id=>run("select * from enqueue_lesson_command($1,$2,'intro-web-server','start-nginx','nginx.start','sudo systemctl start nginx',$3)",[user,session.id,id])
+const req=crypto.randomUUID(), job=await enqueue(req)
+assert.equal((await enqueue(req)).id,job.id)
+const claim=id=>run("select claim_lab_job('mvp',$1) x",[id]).then(r=>r.x)
+const cid=crypto.randomUUID()
+assert.equal((await claim(cid)).jobId,job.id)
+assert.equal((await claim(cid)).jobId,job.id)
+assert.equal(await claim(crypto.randomUUID()),null)
+const result=(jobId,c,enabled,digest)=>run("select record_lab_result('mvp',$1,$2,$3)",[jobId,{claimId:c,status:'succeeded',exitCode:0,stdout:'',stderr:'',durationMs:80,outputTruncated:false,observedState:{nginx:{active:true,enabled}}},digest])
+await assert.rejects(result(job.id,crypto.randomUUID(),false,'A'),/CLAIM_MISMATCH/)
+await result(job.id,cid,false,'A')
+await result(job.id,cid,false,'A')
+await assert.rejects(result(job.id,cid,true,'B'),/RESULT_CONFLICT/)
+assert.equal(await run('select * from lesson_progress'),undefined)
+const j2=await enqueue(crypto.randomUUID()), c2=crypto.randomUUID()
+await claim(c2)
+await result(j2.id,c2,true,'B')
+assert.deepEqual((await run('select completed_step_ids from lesson_progress')).completed_step_ids,['question-4'])
+await assert.rejects(run('select end_learning_session($1,$2)',[users[2],session.id]),/SESSION_NOT_FOUND/)
+const running=await enqueue(crypto.randomUUID()), c3=crypto.randomUUID()
+await claim(c3)
+await run('select end_learning_session($1,$2)',[user,session.id])
+await assert.rejects(start(2),/NO_VM_AVAILABLE/)
+assert.equal(await life('reset',crypto.randomUUID()),null)
+await result(running.id,c3,true,'C')
+assert.deepEqual((await run('select completed_step_ids from lesson_progress')).completed_step_ids,['question-4'])
+const reset=await life('reset',crypto.randomUUID())
+await life('reset',reset.id,{...reset,status:'succeeded',checks})
+await start(2)
+const p=await life('prepare',crypto.randomUUID())
+await life('prepare',p.id,{...p,status:'succeeded',checks})
+const q=await run("select * from learning_sessions where status='active'")
+const j=await run("select * from enqueue_lesson_command($1,$2,'intro-web-server','start-nginx','nginx.start','sudo systemctl start nginx',$3)",[q.user_id,q.id,crypto.randomUUID()])
+const c=crypto.randomUUID()
+await claim(c)
+await run("select record_lab_result('mvp',$1,$2,$3)",[j.id,{claimId:c,status:'timed_out',exitCode:null,stdout:'',stderr:'',durationMs:30000,outputTruncated:false,observedState:{nginx:{active:null,enabled:null}}},'D'])
+assert.equal((await run("select status from vm_instances where id=$1",[p.vmInstanceId])).status,'error')
+assert.equal(await life('reset',crypto.randomUUID()),null)
+await db.exec("grant usage on schema auth to authenticated; set role authenticated")
+for(const id of [user,users[2]]) {
+  await run("select set_config('app.uid',$1,false)",[id])
+  assert.equal(Boolean(await run("select * from command_results where job_id=$1",[job.id])),id===user)
+  assert.equal(Boolean(await run("select * from learning_sessions where id=$1",[session.id])),id===user)
+  assert.equal(Boolean(await run("select * from lesson_progress where user_id=$1",[user])),id===user)
+}
+await assert.rejects(claim(crypto.randomUUID()),/permission denied/)
+console.log('SQL and RLS OK')
+} catch(e){console.error(e.message,e.where,e.detail);process.exitCode=1}finally{await db.close()}
