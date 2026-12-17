@@ -1,0 +1,41 @@
+.nginx-map {
+  display: block;
+  width: 100%;
+  max-height: clamp(12rem, 36dvh, 18.5rem);
+  border-bottom: 1px solid #23364a;
+  background-color: #061323;
+  background-image: radial-gradient(#1c3952 0.85px, transparent 1px), radial-gradient(ellipse at center, #0a243a, transparent 80%);
+  background-size: 18px 18px, 100% 100%;
+}
+
+.nginx-map .route {
+  stroke-dasharray: 4 22;
+  animation: nginx-flow 1.15s linear infinite;
+  filter: drop-shadow(0 0 3px #53eaff);
+}
+
+.nginx-map .pulse {
+  animation: nginx-pulse 1.45s ease-out both;
+}
+
+@keyframes nginx-flow {
+  to { stroke-dashoffset: -26; }
+}
+
+@keyframes nginx-pulse {
+  from { opacity: 1; stroke-width: 4; }
+  to { opacity: 0; stroke-width: 10; }
+}
+
+.nginx-map .running {
+  filter: drop-shadow(0 0 3px #46d9ff88);
+}
+
+.nginx-map .route-base {
+  transition: stroke 300ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nginx-map .route,
+  .nginx-map .pulse { display: none; }
+}
