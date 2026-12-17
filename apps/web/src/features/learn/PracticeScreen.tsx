@@ -1,3 +1,5 @@
+import type { NginxObservedState } from '@server-assistant/shared';
+import { PracticeSession } from './livePractice';
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react';
 import { BackIcon, CheckIcon, CloseIcon, GlobeIcon, KeyboardIcon, MenuIcon, PulseIcon, ReloadIcon } from './icons';
 import { totalQuestions, type LessonMock } from './mockData';
@@ -19,6 +21,7 @@ type Panel = 'mission' | 'tools' | 'progress';
 export type AfterClear = 'next' | 'detail';
 
 export function PracticeScreen({
+  live,
   lesson,
   questionNumber,
   question,
@@ -26,6 +29,7 @@ export function PracticeScreen({
   onExit,
   onSolved,
 }: {
+  live: boolean;
   lesson: LessonMock;
   questionNumber: number;
   question: QuestionDef;
@@ -38,7 +42,7 @@ export function PracticeScreen({
   const isLastQuestion = questionNumber >= total;
   const [panel, setPanel] = useState<Panel>('mission');
   const [tokens, setTokens] = useState<Token[]>(question.initialTokens);
-  const [log, setLog] = useState<LogLine[]>(question.initialLog);
+  const [log, setLog] = useState<LogLine[]>(live ? [] : question.initialLog);
   const [nginx, setNginx] = useState<NginxState>(question.initialState);
   const [showHint, setShowHint] = useState(false);
   const [keyboardMode, setKeyboardMode] = useState(false);
@@ -47,7 +51,58 @@ export function PracticeScreen({
   // On short screens, show the full serving path after a command.
   const missionRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<HTMLDivElement>(null);
-  const solved = question.isSolved(nginx);
+  const [session] = useState(() => new PracticeSession());
+  const [busy, setBusy] = useState('');
+  const closing = useRef(false);
+  const [observed, setObserved] = useState<NginxObservedState>({ active: null, enabled: null });
+  const currentState = live ? observed : nginx;
+  const solved = live ? observed.active === true && observed.enabled === true : question.isSolved(nginx);
+
+  async function leave(next: () => void) {
+    setDragX(0);
+    if (live && busy === 'VMを割り当てています') {
+      setLog(old => [...old, { text: '割り当て完了後にもう一度終了してください', tone: 'muted' }]);
+      return;
+    }
+    if (live) {
+      closing.current = true;
+      try {
+        setBusy('VMを返却しています');
+        await session.end();
+      } catch {
+        setBusy('返却できませんでした。もう一度終了してください');
+        setClearSheetOpen(false);
+        setPanel('progress');
+        return;
+      }
+    }
+    next();
+  }
+
+  async function submit(input: string) {
+    setBusy('送信中');
+    setObserved({ active: null, enabled: null });
+    setLog(old => [...old, { text: input, tone: 'prompt' }]);
+    try {
+      const { job, result } = await session.run(input, setBusy);
+      const state = result?.observedState.nginx ?? { active: null, enabled: null };
+      setObserved(state);
+      const lines: LogLine[] = [];
+      if (result?.stdout) lines.push({ text: result.stdout, tone: 'output' });
+      if (result?.stderr) lines.push({ text: result.stderr, tone: 'error' });
+      if (result?.outputTruncated) lines.push({ text: '出力を一部省略しました', tone: 'muted' });
+      lines.push({ text: [job.status, job.errorCode, result?.exitCode != null ? 'exit ' + result.exitCode : ''].filter(Boolean).join(' / '),
+        tone: job.status === 'succeeded' ? 'success' : 'error' });
+      setLog(old => [...old, ...lines]);
+      setTokens(question.initialTokens);
+      setTyped('');
+      if (state.active === true && state.enabled === true) setClearSheetOpen(true);
+    } catch (error) {
+      setLog(old => [...old, { text: error instanceof Error ? error.message : '結果未確認', tone: 'error' }]);
+    } finally {
+      if (!closing.current) setBusy('');
+    }
+  }
   // 復習や先の問を解いても進捗は増えない
   const solvedCount = lesson.solvedCount + (solved && questionNumber === lesson.solvedCount + 1 ? 1 : 0);
 
@@ -63,7 +118,8 @@ export function PracticeScreen({
   }, [log, question.initialLog.length]);
 
   function execute(command: string) {
-    if (!command.trim() || solved) return;
+    if (!command.trim() || solved || busy || closing.current) return;
+    if (live) return void submit(command.trim());
     const result = runCommand(command, nginx);
     setLog((current) => [...current, { text: command.trim(), tone: 'prompt' }, ...result.lines]);
     setNginx(result.next);
@@ -91,7 +147,7 @@ export function PracticeScreen({
     if (swipeStartX.current === null) return;
     swipeStartX.current = null;
     if (dragX >= SWIPE_BACK_DISTANCE) {
-      onExit();
+      void leave(onExit);
     } else {
       setDragX(0);
     }
@@ -190,17 +246,19 @@ export function PracticeScreen({
           )}
 
           {panel === 'mission' && lesson.id === 'web-server' && (
-            <NginxMap active={nginx.active} enabled={nginx.enabled} />
+            <NginxMap {...currentState} />
           )}
 
           {panel === 'progress' && (
-            <ProgressPanel lesson={lesson} solvedCount={solvedCount} total={total} onExit={onExit} />
+            <ProgressPanel lesson={lesson} solvedCount={solvedCount} total={total} onExit={() => void leave(onExit)} />
           )}
 
-          {panel === 'tools' && <ToolsPanel nginxActive={nginx.active} />}
+          {panel === 'tools' && (live ? <p className="p-4 text-sm">実機の確認結果：nginx {observed.active === null ? '未確認' : observed.active ? '起動中' : '停止中'} ／ 自動起動 {observed.enabled === null ? '未確認' : observed.enabled ? '有効' : '無効'}</p> : <ToolsPanel nginxActive={nginx.active} />)}
         </div>
 
         <div ref={terminalRef} className="min-h-[clamp(5rem,14dvh,7.5rem)] flex-1 overflow-y-auto px-4 py-3 font-mono text-[13px] leading-6">
+          {!live && <p className="text-slate-400">模擬演習 · VMには接続しません</p>}
+          {live && <p role="status" className="text-cyan-300">実機演習 · {busy || (log.length ? '問4' : '初回実行時にVMを確保します')}</p>}
           {log.map((line, index) => (
             <p
               key={index}
@@ -217,7 +275,7 @@ export function PracticeScreen({
               }
             >
               {line.tone === 'prompt' && <Prompt />}
-              {line.text}
+              <span className="whitespace-pre-wrap break-all">{line.text}</span>
             </p>
           ))}
           <p>
@@ -257,6 +315,7 @@ export function PracticeScreen({
             </div>
             <div className="flex flex-wrap gap-2 px-4 py-3 max-[360px]:px-2 max-[360px]:py-2">
               {[...question.initialTokens, ...question.palette]
+                .filter(token => !live || !['stop', 'restart', 'apache2'].includes(token.label))
                 .filter(
                   (token) =>
                     !question.initialTokens.includes(token) || !tokens.some((used) => used.label === token.label),
@@ -295,6 +354,7 @@ export function PracticeScreen({
           </button>
           <button
             type="button"
+            disabled={!!busy || solved || closing.current}
             onClick={() => execute(keyboardMode ? typed : tokens.map((token) => token.label).join(' '))}
             className="flex-[1.3] rounded-xl bg-green-600 py-3 text-base font-bold text-white active:bg-green-700"
           >
@@ -308,8 +368,8 @@ export function PracticeScreen({
           questionNumber={questionNumber}
           isLastQuestion={isLastQuestion}
           hasNextQuestion={hasNextQuestion}
-          onNext={() => onSolved('next')}
-          onDetail={() => onSolved('detail')}
+          onNext={() => void leave(() => onSolved('next'))}
+          onDetail={() => void leave(() => onSolved('detail'))}
           onClose={() => setClearSheetOpen(false)}
         />
       )}

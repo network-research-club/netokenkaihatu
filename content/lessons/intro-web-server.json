@@ -15,6 +15,22 @@
       "hint": "sudo（管理者として実行）＋ systemctl（サービス操作）＋ start（起動）＋ nginx の順に並べます。"
     },
     {
+      "id": "enable-nginx",
+      "title": "自動起動",
+      "description": "次の起動時にnginxが立ち上がるようにします。",
+      "expectedInput": "sudo systemctl enable nginx",
+      "actionId": "nginx.enable",
+      "hint": "enable で自動起動を有効にします。"
+    },
+    {
+      "id": "enable-nginx-now",
+      "title": "起動と自動起動",
+      "description": "今すぐ起動し、次の起動時にも有効にします。",
+      "expectedInput": "sudo systemctl enable --now nginx",
+      "actionId": "nginx.enable-now",
+      "hint": "enable の後に --now を追加します。"
+    },
+    {
       "id": "check-nginx",
       "title": "起動状態を確認",
       "description": "nginxがactive（動作中）になったかを確認します。状態を見るだけなのでsudoは不要です。",
