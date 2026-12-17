@@ -83,6 +83,15 @@ export function MenuIcon({ className }: { className?: string }) {
   );
 }
 
+/** 横向きの山かっこ。right は「＞」、left は「＜」 */
+export function SideChevronIcon({ direction, className }: { direction: 'left' | 'right'; className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} {...common} strokeWidth={2.25}>
+      <path d={direction === 'right' ? 'M9 5l7 7-7 7' : 'M15 5l-7 7 7 7'} />
+    </svg>
+  );
+}
+
 export function CloseIcon({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" className={className} {...common} strokeWidth={2}>
