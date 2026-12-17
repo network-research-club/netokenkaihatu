@@ -111,3 +111,5 @@ export interface CourseDefinition {
   recommendedChapterId: string;
   chapters: ChapterDefinition[];
 }
+
+export type * from './worker.js';

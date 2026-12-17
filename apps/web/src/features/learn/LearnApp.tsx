@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react';
+import { api } from './livePractice';
+import { useEffect, useState, type ReactNode } from 'react';
 import { BookIcon, ListIcon, UserIcon } from './icons';
 import { LessonDetailScreen } from './LessonDetailScreen';
 import { LessonListScreen } from './LessonListScreen';
@@ -12,10 +13,22 @@ type LessonsView =
   | { screen: 'detail'; lessonId: string }
   | { screen: 'practice'; lessonId: string; number: number };
 
-export function LearnApp({ accountLabel, onSignOut }: { accountLabel: string; onSignOut: () => void }) {
+export function LearnApp({ live, accountLabel, onSignOut }: { live: boolean; accountLabel: string; onSignOut: () => void }) {
   const [tab, setTab] = useState<Tab>('lessons');
   const [view, setView] = useState<LessonsView>({ screen: 'list' });
   const [lessons, setLessons] = useState(initialLessons);
+
+  useEffect(() => {
+    if (!live) return;
+    const controller = new AbortController();
+    type Progress = { lessons: { lessonId: string; completedStepIds: string[] }[] };
+    void api<Progress>('/progress', controller.signal).then(({ lessons }) => {
+      if (lessons.some(x => x.lessonId === 'web-server' && x.completedStepIds.includes('question-4'))) {
+        setLessons(old => old.map(x => x.id === 'web-server' ? { ...x, solvedCount: Math.max(4, x.solvedCount) } : x));
+      }
+    }).catch(() => { if (!controller.signal.aborted) console.warn('進捗を取得できませんでした'); });
+    return () => controller.abort();
+  }, [live]);
   // 直前にクリアした問。詳細画面の履歴で強調する
   const [justCleared, setJustCleared] = useState<{ lessonId: string; number: number } | null>(null);
 
@@ -28,6 +41,7 @@ export function LearnApp({ accountLabel, onSignOut }: { accountLabel: string; on
     return (
       <Frame>
         <PracticeScreen
+          live={live && currentLesson.id === 'web-server' && practiceNumber === 4}
           // 問が変わったら画面の状態（ログ・入力中のコマンド）を作り直す
           key={`${currentLesson.id}-${practiceNumber}`}
           lesson={currentLesson}

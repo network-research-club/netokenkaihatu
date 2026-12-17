@@ -6,12 +6,16 @@ import {
   requireAuth,
 } from './middleware/require-auth.js';
 
+import { workerRoutes } from './worker.js';
+import { learnerRoutes } from './learner/routes.js';
+
 export const app = express();
 
 const webOrigin = process.env.WEB_ORIGIN ?? 'http://localhost:5173';
 
 app.disable('x-powered-by');
 app.use(cors({ origin: webOrigin, credentials: true }));
+app.use('/api/worker', workerRoutes);
 app.use(express.json({ limit: '16kb' }));
 
 app.get('/api/health', (_request, response) => {
@@ -37,12 +41,19 @@ app.get('/api/me', requireAuth, (request: AuthenticatedRequest, response) => {
   response.json(result);
 });
 
+app.use('/api', learnerRoutes);
+
 app.use((_request, response) => {
   response.status(404).json({ error: 'Not found' });
 });
 
 app.use((error: unknown, _request: Request, response: Response, _next: NextFunction) => {
   void _next;
+  const status = (error as { status?: number })?.status;
+  if (status === 400 || status === 413) {
+    response.status(status).json({ error: status === 413 ? 'BODY_TOO_LARGE' : 'INVALID_JSON' });
+    return;
+  }
   console.error(error);
   response.status(500).json({ error: 'Internal server error' });
 });

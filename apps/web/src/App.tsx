@@ -63,6 +63,8 @@ export function App() {
 
   return (
     <LearnApp
+      key={isPreview ? "preview" : session?.user.id}
+      live={Boolean(session) && !isPreview}
       accountLabel={isPreview ? 'ローカルプレビュー（ログインなし）' : (session?.user.email ?? '')}
       onSignOut={() => void handleSignOut()}
     />

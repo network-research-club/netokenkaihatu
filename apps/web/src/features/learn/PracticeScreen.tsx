@@ -1,3 +1,5 @@
+import type { NginxObservedState } from '@server-assistant/shared';
+import { PracticeSession } from './livePractice';
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from 'react';
 import {
   BackIcon,
@@ -41,6 +43,7 @@ type Tool = 'browser' | 'status';
 export type AfterClear = 'next' | 'detail';
 
 export function PracticeScreen({
+  live,
   lesson,
   questionNumber,
   question,
@@ -48,6 +51,7 @@ export function PracticeScreen({
   onExit,
   onSolved,
 }: {
+  live: boolean;
   lesson: LessonMock;
   questionNumber: number;
   question: QuestionDef;
@@ -75,14 +79,65 @@ export function PracticeScreen({
     }
   }
   const [tokens, setTokens] = useState<Token[]>(question.initialTokens);
-  const [log, setLog] = useState<LogLine[]>(question.initialLog);
+  const [log, setLog] = useState<LogLine[]>(live ? [] : question.initialLog);
   const [nginx, setNginx] = useState<NginxState>(question.initialState);
   const [showHint, setShowHint] = useState(false);
   const [keyboardMode, setKeyboardMode] = useState(false);
   const [typed, setTyped] = useState('');
   const [clearSheetOpen, setClearSheetOpen] = useState(false);
   const terminalRef = useRef<HTMLDivElement>(null);
-  const solved = question.isSolved(nginx);
+  const [session] = useState(() => new PracticeSession());
+  const [busy, setBusy] = useState('');
+  const closing = useRef(false);
+  const [observed, setObserved] = useState<NginxObservedState>({ active: null, enabled: null });
+  const currentState = live ? observed : nginx;
+  const solved = live ? observed.active === true && observed.enabled === true : question.isSolved(nginx);
+
+  async function leave(next: () => void) {
+    setDragX(0);
+    if (live && busy === 'VMを割り当てています') {
+      setLog(old => [...old, { text: '割り当て完了後にもう一度終了してください', tone: 'muted' }]);
+      return;
+    }
+    if (live) {
+      closing.current = true;
+      try {
+        setBusy('VMを返却しています');
+        await session.end();
+      } catch {
+        setBusy('返却できませんでした。もう一度終了してください');
+        setClearSheetOpen(false);
+        setPanel('progress');
+        return;
+      }
+    }
+    next();
+  }
+
+  async function submit(input: string) {
+    setBusy('送信中');
+    setObserved({ active: null, enabled: null });
+    setLog(old => [...old, { text: input, tone: 'prompt' }]);
+    try {
+      const { job, result } = await session.run(input, setBusy);
+      const state = result?.observedState.nginx ?? { active: null, enabled: null };
+      setObserved(state);
+      const lines: LogLine[] = [];
+      if (result?.stdout) lines.push({ text: result.stdout, tone: 'output' });
+      if (result?.stderr) lines.push({ text: result.stderr, tone: 'error' });
+      if (result?.outputTruncated) lines.push({ text: '出力を一部省略しました', tone: 'muted' });
+      lines.push({ text: [job.status, job.errorCode, result?.exitCode != null ? 'exit ' + result.exitCode : ''].filter(Boolean).join(' / '),
+        tone: job.status === 'succeeded' ? 'success' : 'error' });
+      setLog(old => [...old, ...lines]);
+      setTokens(question.initialTokens);
+      setTyped('');
+      if (state.active === true && state.enabled === true) setClearSheetOpen(true);
+    } catch (error) {
+      setLog(old => [...old, { text: error instanceof Error ? error.message : '結果未確認', tone: 'error' }]);
+    } finally {
+      if (!closing.current) setBusy('');
+    }
+  }
   // 復習や先の問を解いても進捗は増えない
   const solvedCount = lesson.solvedCount + (solved && questionNumber === lesson.solvedCount + 1 ? 1 : 0);
 
@@ -95,7 +150,8 @@ export function PracticeScreen({
   }, [log]);
 
   function execute(command: string) {
-    if (!command.trim() || solved) return;
+    if (!command.trim() || solved || busy || closing.current) return;
+    if (live) return void submit(command.trim());
     const result = runCommand(command, nginx);
     setLog((current) => [...current, { text: command.trim(), tone: 'prompt' }, ...result.lines]);
     setNginx(result.next);
@@ -123,15 +179,15 @@ export function PracticeScreen({
     if (swipeStartX.current === null) return;
     swipeStartX.current = null;
     if (dragX >= SWIPE_BACK_DISTANCE) {
-      onExit();
+      void leave(onExit);
     } else {
       setDragX(0);
     }
   }
 
-  const stateText = !nginx.active
+  const stateText = currentState.active === null || currentState.enabled === null ? '一部未確認' : !currentState.active
     ? 'nginx は停止中'
-    : nginx.enabled
+    : currentState.enabled
       ? 'nginx は起動中・自動起動 有効'
       : 'nginx は起動中・自動起動 無効';
   const isDragging = swipeStartX.current !== null;
@@ -145,7 +201,7 @@ export function PracticeScreen({
         <p className="mt-1.5 text-[15px] leading-7">{question.mission}</p>
       </div>
       <p className="flex items-center gap-2 text-sm text-slate-600">
-        <span className={`size-2.5 rounded-full ${nginx.active ? 'bg-green-500' : 'bg-slate-400'}`} />
+        <span className={`size-2.5 rounded-full ${currentState.active ? 'bg-green-500' : 'bg-slate-400'}`} />
         いまの状態：{stateText}
       </p>
       {solved ? (
@@ -236,12 +292,12 @@ export function PracticeScreen({
               </button>
             )}
             <div className="h-full overflow-y-auto">
-            {panel === 'mission' && tool !== null && <ToolContent tool={tool} nginxActive={nginx.active} />}
+              {panel === 'mission' && tool !== null && (live ? <p className="p-4 text-sm">実機の確認結果 {stateText}</p> : <ToolContent tool={tool} nginxActive={nginx.active} />)}
 
             {panel === 'mission' && tool === null &&
               (hasNginxMap ? (
                 <div className="grid h-full place-items-center bg-[#061323]">
-                  <NginxMap active={nginx.active} enabled={nginx.enabled} />
+                  <NginxMap {...currentState} />
                 </div>
               ) : (
                 <div className="p-4">{missionCard}</div>
@@ -253,7 +309,7 @@ export function PracticeScreen({
                 solvedCount={solvedCount}
                 total={total}
                 mission={missionCard}
-                onExit={onExit}
+                onExit={() => void leave(onExit)}
               />
             )}
 
@@ -273,6 +329,8 @@ export function PracticeScreen({
           />
 
           <div ref={terminalRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-3 font-mono text-[13px] leading-6">
+            {!live && <p className="text-slate-400">模擬演習 · VMには接続しません</p>}
+            {live && <p role="status" className="text-cyan-300">実機演習 · {busy || (log.length ? '問4' : '初回実行時にVMを確保します')}</p>}
             {log.map((line, index) => (
               <p
                 key={index}
@@ -289,7 +347,7 @@ export function PracticeScreen({
                 }
               >
                 {line.tone === 'prompt' && <Prompt />}
-                {line.text}
+                <span className="whitespace-pre-wrap break-all">{line.text}</span>
               </p>
             ))}
             <p>
@@ -329,6 +387,7 @@ export function PracticeScreen({
               </div>
               <div className="flex flex-wrap gap-2 px-4 py-3">
                 {[...question.initialTokens, ...question.palette]
+                  .filter(token => !live || !['stop', 'restart', 'apache2'].includes(token.label))
                   .filter(
                     (token) =>
                       !question.initialTokens.includes(token) || !tokens.some((used) => used.label === token.label),
@@ -367,10 +426,11 @@ export function PracticeScreen({
             </button>
             <button
               type="button"
+              disabled={Boolean(busy) || solved}
               onClick={() => execute(keyboardMode ? typed : tokens.map((token) => token.label).join(' '))}
               className="flex-[1.3] rounded-xl bg-green-600 py-3 text-base font-bold text-white active:bg-green-700"
             >
-              実行 ▶
+              {busy ? '処理中…' : '実行 ▶'}
             </button>
           </div>
         </div>
@@ -380,8 +440,8 @@ export function PracticeScreen({
             questionNumber={questionNumber}
             isLastQuestion={isLastQuestion}
             hasNextQuestion={hasNextQuestion}
-            onNext={() => onSolved('next')}
-            onDetail={() => onSolved('detail')}
+            onNext={() => void leave(() => onSolved('next'))}
+            onDetail={() => void leave(() => onSolved('detail'))}
             onClose={() => setClearSheetOpen(false)}
           />
         )}

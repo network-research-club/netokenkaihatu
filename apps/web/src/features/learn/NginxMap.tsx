@@ -1,4 +1,4 @@
-import type { NginxState } from './questions';
+import type { NginxObservedState } from '@server-assistant/shared';
 import './NginxMap.css';
 
 const blue = '#94bfff';
@@ -42,9 +42,9 @@ function Icon({ file, root }: { file: boolean; root: boolean }) {
 }
 
 /** Only the serving path changes with nginx. Enabling at boot does not start it. */
-export function NginxMap({ active, enabled }: Pick<NginxState, 'active' | 'enabled'>) {
-  const status = active ? '起動中' : '停止中';
-  const boot = enabled ? '有効' : '無効';
+export function NginxMap({ active, enabled }: NginxObservedState) {
+  const status = active === null ? '不明' : active ? '起動中' : '停止中';
+  const boot = enabled === null ? '不明' : enabled ? '有効' : '無効';
   return (
     <svg
       className="nginx-map"
