@@ -1,0 +1,28 @@
+[Unit]
+Description=SSH tunnel from Tailscale to Ubuntu VM 102
+Wants=network-online.target tailscaled.service
+After=network-online.target tailscaled.service
+
+[Service]
+Type=simple
+User=root
+ExecStart=/usr/bin/ssh \
+  -i /root/.ssh/sa-vm-test \
+  -N \
+  -g \
+  -o BatchMode=yes \
+  -o IdentitiesOnly=yes \
+  -o ExitOnForwardFailure=yes \
+  -o StrictHostKeyChecking=yes \
+  -o UserKnownHostsFile=/root/.ssh/known_hosts \
+  -o ConnectTimeout=10 \
+  -o ServerAliveInterval=30 \
+  -o ServerAliveCountMax=3 \
+  -L 100.93.23.47:22103:127.0.0.1:22 \
+  ubuntu@10.10.10.11
+Restart=always
+RestartSec=5
+TimeoutStopSec=15
+
+[Install]
+WantedBy=multi-user.target

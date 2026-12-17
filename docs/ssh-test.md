@@ -83,6 +83,32 @@ rm /tmp/server-assistant-nginx-install
 
 `.env`では`SSH_TEST_VM_NAME`と`SSH_NGINX_ALLOWED_VM_NAME`を、同じVM 102のDB名に設定します。一致しない場合、Nginxボタンは画面に表示されません。
 
+## Proxmox上のSSHトンネル
+
+現在の開発環境では、Tailscale側の`100.93.23.47:22103`をVM 102のSSHへ転送します。設定例は`ops/vm102-ssh-tunnel.service`です。IPアドレス、ポート、SSHユーザー、鍵パスは環境固有なので、別環境へコピーする前に必ず確認してください。
+
+Proxmoxで次のように配置します。
+
+```bash
+install -o root -g root -m 0644 \
+  ops/vm102-ssh-tunnel.service \
+  /etc/systemd/system/vm102-ssh-tunnel.service
+systemd-analyze verify /etc/systemd/system/vm102-ssh-tunnel.service
+systemctl daemon-reload
+systemctl enable --now vm102-ssh-tunnel.service
+```
+
+確認コマンド:
+
+```bash
+systemctl is-enabled vm102-ssh-tunnel.service
+systemctl is-active vm102-ssh-tunnel.service
+ss -ltnp | grep ':22103'
+journalctl -u vm102-ssh-tunnel.service -n 20 --no-pager
+```
+
+`StrictHostKeyChecking=yes`を使用するため、VM 102のホスト鍵が`/root/.ssh/known_hosts`へ事前登録されている必要があります。VM 102が停止中はサービスが再試行し、VM 102を手動起動するとトンネルが復旧します。電源異常への配慮から、VM 102自体のProxmox起動時自動起動は現在有効化していません。
+
 ## 起動
 
 ```bash
@@ -153,7 +179,7 @@ npm run start -w @server-assistant/worker
 
 - NEC実機の電源異常の原因と、長時間連続稼働の安全性
 - 学校／回線事業者が常駐ワーカー通信を許可しているか
-- Proxmox再起動後も、現在のTailscale経由SSHトンネルが自動復旧するか
+- Proxmox本体を実際に再起動した場合のTailscale・SSHトンネル復旧（サービス単体の再起動復旧は確認済み）
 - 本番Supabase環境へのマイグレーション適用
 - VM 101との実連携（今回の実機確認対象はVM 102のみ）
 
