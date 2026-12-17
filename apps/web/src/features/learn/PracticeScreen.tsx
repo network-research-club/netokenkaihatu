@@ -1,6 +1,6 @@
 import type { NginxObservedState } from '@server-assistant/shared';
 import { PracticeSession } from './livePractice';
-import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from 'react';
 import {
   BackIcon,
   CheckIcon,
@@ -12,8 +12,8 @@ import {
   ReloadIcon,
   SideChevronIcon,
 } from './icons';
-import { NginxMap } from './NginxMap';
 import { totalQuestions, type LessonMock } from './mockData';
+import { NginxMap } from './NginxMap';
 import { runCommand, type LogLine, type NginxState, type QuestionDef, type Token, type TokenKind } from './questions';
 
 const tokenClasses: Record<TokenKind, string> = {
@@ -85,8 +85,6 @@ export function PracticeScreen({
   const [keyboardMode, setKeyboardMode] = useState(false);
   const [typed, setTyped] = useState('');
   const [clearSheetOpen, setClearSheetOpen] = useState(false);
-  const showNginxMap = panel === 'mission' && tool === null && lesson.id === 'web-server';
-  const missionRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<HTMLDivElement>(null);
   const [session] = useState(() => new PracticeSession());
   const [busy, setBusy] = useState('');
@@ -149,10 +147,7 @@ export function PracticeScreen({
 
   useEffect(() => {
     terminalRef.current?.scrollTo({ top: terminalRef.current.scrollHeight });
-    if (log.length > question.initialLog.length && missionRef.current) {
-      missionRef.current.scrollTop = missionRef.current.scrollHeight;
-    }
-  }, [log, question.initialLog.length]);
+  }, [log]);
 
   function execute(command: string) {
     if (!command.trim() || solved || busy || closing.current) return;
@@ -196,6 +191,42 @@ export function PracticeScreen({
       ? 'nginx は起動中・自動起動 有効'
       : 'nginx は起動中・自動起動 無効';
   const isDragging = swipeStartX.current !== null;
+  // ファイルマップは nginx を扱うレッスンだけ。ほかのレッスンでは今までどおりミッションを出す
+  const hasNginxMap = lesson.id === 'web-server';
+  // ミッションは進捗の欄の上に出す（ファイルマップが無いレッスンでは上の欄にも出す）
+  const missionCard = (
+    <div className="space-y-3">
+      <div className="rounded-2xl border border-slate-200 bg-white p-4">
+        <p className="text-xs font-bold text-blue-700">ミッション</p>
+        <p className="mt-1.5 text-[15px] leading-7">{question.mission}</p>
+      </div>
+      <p className="flex items-center gap-2 text-sm text-slate-600">
+        <span className={`size-2.5 rounded-full ${currentState.active ? 'bg-green-500' : 'bg-slate-400'}`} />
+        いまの状態：{stateText}
+      </p>
+      {solved ? (
+        <button
+          type="button"
+          onClick={() => setClearSheetOpen(true)}
+          className="flex items-center gap-2 rounded-xl bg-green-50 px-4 py-2 text-sm font-bold text-green-800"
+        >
+          <CheckIcon className="size-4" />
+          ミッションクリア（次へ進む）
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setShowHint((current) => !current)}
+          className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm"
+        >
+          {showHint ? 'ヒントを閉じる' : 'ヒントを見る'}
+        </button>
+      )}
+      {showHint && !solved && (
+        <p className="rounded-xl bg-blue-50 p-3 text-sm leading-6 text-blue-900">{question.hint}</p>
+      )}
+    </div>
+  );
   const swipeProgress = Math.min(1, dragX / SWIPE_BACK_DISTANCE);
 
   return (
@@ -210,7 +241,7 @@ export function PracticeScreen({
       </div>
 
       <div
-        className={`relative z-10 flex h-full flex-col overflow-y-auto bg-slate-900 shadow-2xl ${isDragging ? '' : 'transition-transform duration-200'}`}
+        className={`relative z-10 flex h-full flex-col bg-slate-900 shadow-2xl ${isDragging ? '' : 'transition-transform duration-200'}`}
         style={{ transform: `translateX(${dragX}px)` }}
       >
 
@@ -260,58 +291,33 @@ export function PracticeScreen({
                 <SideChevronIcon direction="right" className="size-5" />
               </button>
             )}
-            <div ref={showNginxMap ? missionRef : undefined} className="h-full overflow-y-auto">
+            <div className="h-full overflow-y-auto">
               {panel === 'mission' && tool !== null && (live ? <p className="p-4 text-sm">実機の確認結果 {stateText}</p> : <ToolContent tool={tool} nginxActive={nginx.active} />)}
 
-              {panel === 'mission' && tool === null && (
-                <>
-                  <div className="m-2 rounded-2xl border border-slate-200 bg-white px-3 pb-3 pt-1">
-                    <div className="flex items-center justify-between">
-                      <p className="text-xs font-bold text-blue-700">ミッション</p>
-                      {solved ? (
-                        <button
-                          type="button"
-                          onClick={() => setClearSheetOpen(true)}
-                          className="flex items-center gap-1 py-2 text-xs font-bold text-green-800"
-                        >
-                          <CheckIcon className="size-4" />
-                          ミッションクリア（次へ進む）
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          aria-expanded={showHint}
-                          onClick={() => setShowHint((current) => !current)}
-                          className="px-2 py-2 text-xs font-bold text-blue-700"
-                        >
-                          {showHint ? 'ヒントを閉じる' : 'ヒントを見る'}
-                        </button>
-                      )}
-                    </div>
-                    <p className="text-[15px] leading-6">{question.mission}</p>
-                    {showHint && !solved && (
-                      <p className="mt-2 rounded-xl bg-blue-50 p-3 text-sm leading-6 text-blue-900">{question.hint}</p>
-                    )}
-                  </div>
-                  {showNginxMap ? (
-                    <NginxMap {...currentState} />
-                  ) : (
-                    <p className="mx-4 mb-3 flex items-center gap-2 text-sm text-slate-600">
-                      <span className={`size-2.5 rounded-full ${currentState.active ? 'bg-green-500' : 'bg-slate-400'}`} />
-                      いまの状態：{stateText}
-                    </p>
-                  )}
-                </>
-              )}
+            {panel === 'mission' && tool === null &&
+              (hasNginxMap ? (
+                <div className="grid h-full place-items-center bg-[#061323]">
+                  <NginxMap {...currentState} />
+                </div>
+              ) : (
+                <div className="p-4">{missionCard}</div>
+              ))}
 
-              {panel === 'progress' && (
-                <ProgressPanel lesson={lesson} solvedCount={solvedCount} total={total} onExit={() => void leave(onExit)} />
-              )}
+            {panel === 'progress' && (
+              <ProgressPanel
+                lesson={lesson}
+                solvedCount={solvedCount}
+                total={total}
+                mission={missionCard}
+                onExit={() => void leave(onExit)}
+              />
+            )}
+
             </div>
           </div>
         </div>
 
-        <div className="relative flex min-h-[17rem] flex-1 flex-col">
+        <div className="relative flex min-h-0 flex-1 flex-col">
           {/* 左端のスワイプ受け付け領域。上のアイコン列と重ならないよう、ターミナルより下だけに置く */}
           <div
             className="absolute inset-y-0 left-0 z-30 w-4 touch-none"
@@ -400,15 +406,15 @@ export function PracticeScreen({
             </>
           )}
 
-          <div className="flex gap-2 px-4 pb-5 pt-2 max-[360px]:px-2">
+          <div className="flex gap-2 px-4 pb-5 pt-2">
             <button
               type="button"
               onClick={() => setKeyboardMode((current) => !current)}
-              className={`flex flex-[1.5] items-center justify-center gap-2 rounded-xl border py-3 max-[360px]:gap-1 text-sm ${
+              className={`flex flex-[1.5] items-center justify-center gap-2 rounded-xl border py-3 text-sm ${
                 keyboardMode ? 'border-blue-500 bg-blue-500/10 text-blue-200' : 'border-slate-700 text-slate-200'
               }`}
             >
-              <KeyboardIcon className="size-5 max-[360px]:size-4" />
+              <KeyboardIcon className="size-5" />
               {keyboardMode ? 'ボタン入力' : 'キーボード'}
             </button>
             <button
@@ -509,16 +515,20 @@ function ProgressPanel({
   lesson,
   solvedCount,
   total,
+  mission,
   onExit,
 }: {
   lesson: LessonMock;
   solvedCount: number;
   total: number;
+  mission: ReactNode;
   onExit: () => void;
 }) {
   let questionsBefore = 0;
   return (
     <div className="space-y-3 p-4">
+      {mission}
+      <hr className="border-slate-200" />
       <div className="flex items-center justify-between">
         <span className="font-bold">進捗</span>
         <span className="text-sm text-slate-600">
