@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from 'react';
 import {
   BackIcon,
   CheckIcon,
@@ -11,6 +11,7 @@ import {
   SideChevronIcon,
 } from './icons';
 import { totalQuestions, type LessonMock } from './mockData';
+import { NginxMap } from './NginxMap';
 import { runCommand, type LogLine, type NginxState, type QuestionDef, type Token, type TokenKind } from './questions';
 
 const tokenClasses: Record<TokenKind, string> = {
@@ -134,6 +135,42 @@ export function PracticeScreen({
       ? 'nginx は起動中・自動起動 有効'
       : 'nginx は起動中・自動起動 無効';
   const isDragging = swipeStartX.current !== null;
+  // ファイルマップは nginx を扱うレッスンだけ。ほかのレッスンでは今までどおりミッションを出す
+  const hasNginxMap = lesson.id === 'web-server';
+  // ミッションは進捗の欄の上に出す（ファイルマップが無いレッスンでは上の欄にも出す）
+  const missionCard = (
+    <div className="space-y-3">
+      <div className="rounded-2xl border border-slate-200 bg-white p-4">
+        <p className="text-xs font-bold text-blue-700">ミッション</p>
+        <p className="mt-1.5 text-[15px] leading-7">{question.mission}</p>
+      </div>
+      <p className="flex items-center gap-2 text-sm text-slate-600">
+        <span className={`size-2.5 rounded-full ${nginx.active ? 'bg-green-500' : 'bg-slate-400'}`} />
+        いまの状態：{stateText}
+      </p>
+      {solved ? (
+        <button
+          type="button"
+          onClick={() => setClearSheetOpen(true)}
+          className="flex items-center gap-2 rounded-xl bg-green-50 px-4 py-2 text-sm font-bold text-green-800"
+        >
+          <CheckIcon className="size-4" />
+          ミッションクリア（次へ進む）
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setShowHint((current) => !current)}
+          className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm"
+        >
+          {showHint ? 'ヒントを閉じる' : 'ヒントを見る'}
+        </button>
+      )}
+      {showHint && !solved && (
+        <p className="rounded-xl bg-blue-50 p-3 text-sm leading-6 text-blue-900">{question.hint}</p>
+      )}
+    </div>
+  );
   const swipeProgress = Math.min(1, dragX / SWIPE_BACK_DISTANCE);
 
   return (
@@ -201,42 +238,23 @@ export function PracticeScreen({
             <div className="h-full overflow-y-auto">
             {panel === 'mission' && tool !== null && <ToolContent tool={tool} nginxActive={nginx.active} />}
 
-            {panel === 'mission' && tool === null && (
-              <div className="space-y-3 p-4">
-                <div className="rounded-2xl border border-slate-200 bg-white p-4">
-                  <p className="text-xs font-bold text-blue-700">ミッション</p>
-                  <p className="mt-1.5 text-[15px] leading-7">{question.mission}</p>
+            {panel === 'mission' && tool === null &&
+              (hasNginxMap ? (
+                <div className="grid h-full place-items-center bg-[#061323]">
+                  <NginxMap active={nginx.active} enabled={nginx.enabled} />
                 </div>
-                <p className="flex items-center gap-2 text-sm text-slate-600">
-                  <span className={`size-2.5 rounded-full ${nginx.active ? 'bg-green-500' : 'bg-slate-400'}`} />
-                  いまの状態：{stateText}
-                </p>
-                {solved ? (
-                  <button
-                    type="button"
-                    onClick={() => setClearSheetOpen(true)}
-                    className="flex items-center gap-2 rounded-xl bg-green-50 px-4 py-2 text-sm font-bold text-green-800"
-                  >
-                    <CheckIcon className="size-4" />
-                    ミッションクリア（次へ進む）
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setShowHint((current) => !current)}
-                    className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm"
-                  >
-                    {showHint ? 'ヒントを閉じる' : 'ヒントを見る'}
-                  </button>
-                )}
-                {showHint && !solved && (
-                  <p className="rounded-xl bg-blue-50 p-3 text-sm leading-6 text-blue-900">{question.hint}</p>
-                )}
-              </div>
-            )}
+              ) : (
+                <div className="p-4">{missionCard}</div>
+              ))}
 
             {panel === 'progress' && (
-              <ProgressPanel lesson={lesson} solvedCount={solvedCount} total={total} onExit={onExit} />
+              <ProgressPanel
+                lesson={lesson}
+                solvedCount={solvedCount}
+                total={total}
+                mission={missionCard}
+                onExit={onExit}
+              />
             )}
 
             </div>
@@ -437,16 +455,20 @@ function ProgressPanel({
   lesson,
   solvedCount,
   total,
+  mission,
   onExit,
 }: {
   lesson: LessonMock;
   solvedCount: number;
   total: number;
+  mission: ReactNode;
   onExit: () => void;
 }) {
   let questionsBefore = 0;
   return (
     <div className="space-y-3 p-4">
+      {mission}
+      <hr className="border-slate-200" />
       <div className="flex items-center justify-between">
         <span className="font-bold">進捗</span>
         <span className="text-sm text-slate-600">
