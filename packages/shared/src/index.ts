@@ -137,6 +137,12 @@ export interface SshTestJobResponse {
   };
 }
 
+export interface SshTestSessionEndResponse {
+  released: boolean;
+  sessionId?: string;
+  vmInstanceId?: string;
+}
+
 export interface WorkerClaimResponse {
   job: null | {
     id: string;

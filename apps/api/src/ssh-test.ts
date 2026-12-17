@@ -3,6 +3,7 @@ import {
   type CommandJobStatus,
   type SshTestActionId,
   type SshTestJobResponse,
+  type SshTestSessionEndResponse,
   type WorkerCompletionRequest,
 } from '@server-assistant/shared';
 import { supabaseAdmin } from './lib/supabase.js';
@@ -224,6 +225,34 @@ export async function getSshTestJob(userId: string, jobId: string): Promise<SshT
           }
         : {}),
     },
+  };
+}
+
+export async function endSshTestSession(userId: string): Promise<SshTestSessionEndResponse> {
+  const admin = requireAdminClient();
+  assertSshTestUserAllowed(userId);
+
+  const { data, error } = await admin.rpc('release_ssh_test_session', {
+    p_user_id: userId,
+    p_end_reason: 'USER_ENDED',
+  });
+
+  if (error) {
+    if (error.message.includes('SESSION_HAS_RUNNING_JOB')) {
+      throw new ApiError(409, 'A command is still running. Wait for it to finish before releasing the VM.');
+    }
+    throw error;
+  }
+
+  const released = Array.isArray(data) ? data[0] : data;
+  if (!released) return { released: false };
+
+  return {
+    released: Boolean(released.released),
+    sessionId: released.session_id as string,
+    ...(released.vm_instance_id
+      ? { vmInstanceId: released.vm_instance_id as string }
+      : {}),
   };
 }
 

@@ -4,6 +4,7 @@ import {
   type SshTestActionId,
   type SshTestConfigResponse,
   type SshTestJobResponse,
+  type SshTestSessionEndResponse,
 } from '@server-assistant/shared';
 import { useEffect, useState } from 'react';
 
@@ -14,7 +15,9 @@ export function SshTestScreen({ session, onSignOut }: { session: Session; onSign
   const [actionId, setActionId] = useState<SshTestActionId>('identity.check-user');
   const [job, setJob] = useState<SshTestJobResponse['job'] | null>(null);
   const [running, setRunning] = useState(false);
+  const [ending, setEnding] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -33,6 +36,7 @@ export function SshTestScreen({ session, onSignOut }: { session: Session; onSign
   async function execute() {
     setRunning(true);
     setError(null);
+    setNotice(null);
     setJob(null);
     try {
       let response = await apiRequest<SshTestJobResponse>('/api/ssh-test/jobs', session.access_token, {
@@ -58,6 +62,28 @@ export function SshTestScreen({ session, onSignOut }: { session: Session; onSign
     }
   }
 
+  async function endSession() {
+    if (!window.confirm('現在の学習セッションを終了し、VM 102を解放しますか？')) return;
+    setEnding(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const response = await apiRequest<SshTestSessionEndResponse>(
+        '/api/ssh-test/session/end',
+        session.access_token,
+        { method: 'POST' },
+      );
+      setJob(null);
+      setNotice(response.released
+        ? '学習セッションを終了し、VMを解放しました。'
+        : '解放対象の学習セッションはありません。');
+    } catch (reason) {
+      setError(messageFrom(reason));
+    } finally {
+      setEnding(false);
+    }
+  }
+
   const selected = config?.actions.find((action) => action.id === actionId);
   return (
     <main className="page">
@@ -68,7 +94,18 @@ export function SshTestScreen({ session, onSignOut }: { session: Session; onSign
             <h1>SSH実連携テスト</h1>
             <p className="muted">stdout / stderrはワーカーが保存した実行結果だけを表示します。モック出力はありません。</p>
           </div>
-          <button className="secondary" onClick={onSignOut}>ログアウト</button>
+          <div className="header-actions">
+            <button
+              className="danger"
+              disabled={running || ending}
+              onClick={() => void endSession()}
+            >
+              {ending ? 'VM解放中...' : 'セッション終了・VM解放'}
+            </button>
+            <button className="secondary" disabled={running || ending} onClick={onSignOut}>
+              ログアウト
+            </button>
+          </div>
         </header>
 
         <section className="card">
@@ -76,7 +113,9 @@ export function SshTestScreen({ session, onSignOut }: { session: Session; onSign
             <div><span>接続先</span><strong>{config?.targetLabel ?? '設定を確認中...'}</strong></div>
             <div><span>認証ユーザー</span><strong>{session.user.email ?? session.user.id}</strong></div>
           </div>
-          <fieldset disabled={!config || running}>
+          {notice && <p className="notice-line">{notice}</p>}
+          {error && <p className="card-error">{error}</p>}
+          <fieldset disabled={!config || running || ending}>
             <legend>許可されたコマンド</legend>
             <div className="actions">
               {config?.actions.map((action) => (
@@ -87,15 +126,14 @@ export function SshTestScreen({ session, onSignOut }: { session: Session; onSign
               ))}
             </div>
           </fieldset>
-          <button className="primary" disabled={!config || running} onClick={() => void execute()}>
+          <button className="primary" disabled={!config || running || ending} onClick={() => void execute()}>
             {running ? '実行結果を待っています...' : `${selected?.command ?? 'コマンド'} を実行`}
           </button>
         </section>
 
-        {(job || error) && (
+        {job && (
           <section className="terminal">
             <div className="terminal-head"><span>job: {job?.id ?? '作成失敗'}</span>{job && <Status status={job.status} />}</div>
-            {error && <p className="error-line">{error}</p>}
             {job?.workerErrorCode && <p className="warning-line">worker error: {job.workerErrorCode}</p>}
             <Output title="stdout" value={job?.result?.stdout} />
             <Output title="stderr" value={job?.result?.stderr} errorTone />

@@ -141,6 +141,19 @@ npm run start -w @server-assistant/worker
 7. 「Nginxをインストールして自動起動」を実行し、最大310秒の範囲で実ジョブの完了を待つ。
 8. 「NginxとローカルHTTP応答を確認」を実行し、`enabled`、`active`、`HTTP check: ok`を確認する。
 9. DBでジョブ所有者、割り当てVM、結果が同じユーザーへ関連付いていることを確認する。
+10. 「セッション終了・VM解放」を押し、実行中ジョブがない場合だけセッションが`ended`、割り当てが`released`、VMが`available`へ変わることを確認する。
+
+## セッション終了とVM解放
+
+`POST /api/ssh-test/session/end`は、ログインユーザー自身の`ssh-test`セッションだけを終了します。処理は`release_ssh_test_session` RPCの1トランザクションで行われます。
+
+- 実行中ジョブがある場合はHTTP 409で拒否し、VMを解放しない
+- 待機中ジョブは`cancelled`へ変更する
+- セッションを`ended`、割り当てを`released`へ変更する
+- 対象VMが安全な稼働状態の場合だけ`available`へ戻す
+- 同じ終了要求を繰り返しても、解放対象がなければ`released: false`を返す
+
+ブラウザのタブ終了やログアウトでは自動解放しません。コマンド実行中の誤解放を避けるため、独立テスト画面の明示ボタンからだけ要求します。
 
 失敗や待機上限超過を成功として扱いません。画面のエラー、`worker_error_code`、API/ワーカーログを記録してください。
 

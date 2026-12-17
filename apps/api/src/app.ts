@@ -18,6 +18,7 @@ import {
   claimNextJob,
   completeJob,
   createSshTestJob,
+  endSshTestSession,
   getEnabledSshTestActions,
   getSshTestJob,
   getSshTestTargetLabel,
@@ -97,6 +98,12 @@ app.get('/api/ssh-test/jobs/:jobId', requireAuth, async (request: AuthenticatedR
   const jobId = singleParam(request.params.jobId);
   if (!jobId || !isUuid(jobId)) throw new ApiError(400, 'Invalid job ID');
   response.json(await getSshTestJob(user.id, jobId));
+});
+
+app.post('/api/ssh-test/session/end', requireAuth, async (request: AuthenticatedRequest, response) => {
+  const user = request.authenticatedUser;
+  if (!user) throw new ApiError(401, 'Authentication required');
+  response.json(await endSshTestSession(user.id));
 });
 
 app.post('/api/worker/jobs/claim', requireWorker, async (_request, response) => {
