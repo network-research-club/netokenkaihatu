@@ -3,29 +3,25 @@ import {
   type CommandJobStatus,
   type SshTestActionId,
   type SshTestJobResponse,
+  type SshTestJobSubmissionResponse,
   type SshTestSessionEndResponse,
   type WorkerCompletionRequest,
 } from '@server-assistant/shared';
+import { ApiError } from './api-error.js';
 import { supabaseAdmin } from './lib/supabase.js';
+import { assertSshTestUserAllowed } from './ssh-test-access.js';
+import { requestVmProvisioning } from './vm-provisioning.js';
 
 const liveSessionStatuses = ['starting', 'active', 'ending'] as const;
 const actionIds = new Set<string>(SSH_TEST_ACTIONS.map((action) => action.id));
 const nginxActionIds = new Set<SshTestActionId>(['nginx.install-and-start', 'nginx.verify-running']);
-
-export class ApiError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
 
 export function isSshTestActionId(value: unknown): value is SshTestActionId {
   return typeof value === 'string' && actionIds.has(value);
 }
 
 export function getSshTestTargetName() {
+  if (isAutoProvisioningEnabled()) return 'auto-provisioned';
   const targetName = process.env.SSH_TEST_VM_NAME?.trim();
   if (!targetName) {
     throw new ApiError(503, 'SSH test target is not configured');
@@ -34,26 +30,22 @@ export function getSshTestTargetName() {
 }
 
 export function getSshTestTargetLabel() {
+  if (isAutoProvisioningEnabled()) return '自動作成 Ubuntu VM';
   return process.env.SSH_TEST_VM_LABEL?.trim() || 'Ubuntu VM 101';
 }
 
 export function getEnabledSshTestActions() {
   const targetName = getSshTestTargetName();
   const nginxTargetName = process.env.SSH_NGINX_ALLOWED_VM_NAME?.trim();
+  const provisionedNginxAllowed = process.env.SSH_NGINX_ALLOW_PROVISIONED_VMS?.trim() === 'true';
   return SSH_TEST_ACTIONS.filter(
-    (action) => !nginxActionIds.has(action.id) || (nginxTargetName && nginxTargetName === targetName),
+    (action) => !nginxActionIds.has(action.id)
+      || (isAutoProvisioningEnabled() ? provisionedNginxAllowed : Boolean(nginxTargetName && nginxTargetName === targetName)),
   );
 }
 
-export function assertSshTestUserAllowed(userId: string) {
-  const configured = process.env.SSH_TEST_ALLOWED_USER_IDS?.trim();
-  if (!configured) {
-    throw new ApiError(503, 'SSH test user allow-list is not configured');
-  }
-  const allowedUserIds = new Set(configured.split(',').map((value) => value.trim()).filter(Boolean));
-  if (!allowedUserIds.has(userId)) {
-    throw new ApiError(403, 'This account is not allowed to use the SSH test');
-  }
+export function isAutoProvisioningEnabled() {
+  return process.env.SSH_TEST_AUTO_PROVISION?.trim() === 'true';
 }
 
 function requireAdminClient() {
@@ -103,11 +95,11 @@ async function ensureTestAllocation(userId: string, targetName: string) {
       .single();
 
     if (vmError) throw vmError;
-    if (vm.name !== targetName) {
+    if (!isAutoProvisioningEnabled() && vm.name !== targetName) {
       throw new ApiError(409, 'The current test session is allocated to a different VM');
     }
 
-    return { sessionId: liveSession.id, allocationId: allocation.id };
+    return { state: 'allocated' as const, sessionId: liveSession.id, allocationId: allocation.id };
   }
 
   let sessionId = liveSession?.id;
@@ -135,6 +127,39 @@ async function ensureTestAllocation(userId: string, targetName: string) {
     createdSession = true;
   }
 
+  if (isAutoProvisioningEnabled()) {
+    const hostName = process.env.VM_PROVISION_LAB_HOST_NAME?.trim();
+    if (!hostName) throw new ApiError(503, 'VM provisioning host is not configured');
+    const { data: preparedData, error: preparedError } = await admin.rpc('prepare_auto_vm_for_session', {
+      p_session_id: sessionId,
+      p_host_name: hostName,
+    });
+    if (preparedError) throw preparedError;
+    const prepared = Array.isArray(preparedData) ? preparedData[0] : preparedData;
+    if (prepared?.state === 'allocated' && prepared.allocation_id) {
+      return {
+        state: 'allocated' as const,
+        sessionId,
+        allocationId: prepared.allocation_id as string,
+      };
+    }
+    if (prepared?.state === 'starting' && prepared.request_id) {
+      return {
+        state: 'provisioning' as const,
+        sessionId,
+        requestId: prepared.request_id as string,
+        status: 'queued' as const,
+      };
+    }
+    const request = await requestVmProvisioning(userId, sessionId);
+    return {
+      state: 'provisioning' as const,
+      sessionId,
+      requestId: request.id,
+      status: request.status,
+    };
+  }
+
   const { data: allocation, error: claimError } = await admin.rpc('claim_named_vm_for_session', {
     p_session_id: sessionId,
     p_vm_name: targetName,
@@ -154,10 +179,13 @@ async function ensureTestAllocation(userId: string, targetName: string) {
     throw claimError ?? new Error('VM allocation failed');
   }
 
-  return { sessionId, allocationId: allocation.id as string };
+  return { state: 'allocated' as const, sessionId, allocationId: allocation.id as string };
 }
 
-export async function createSshTestJob(userId: string, actionId: SshTestActionId) {
+export async function createSshTestJob(
+  userId: string,
+  actionId: SshTestActionId,
+): Promise<SshTestJobSubmissionResponse> {
   const admin = requireAdminClient();
   assertSshTestUserAllowed(userId);
   const targetName = getSshTestTargetName();
@@ -167,7 +195,9 @@ export async function createSshTestJob(userId: string, actionId: SshTestActionId
   const action = SSH_TEST_ACTIONS.find((candidate) => candidate.id === actionId);
   if (!action) throw new ApiError(400, 'Unsupported action');
 
-  const { sessionId, allocationId } = await ensureTestAllocation(userId, targetName);
+  const allocation = await ensureTestAllocation(userId, targetName);
+  if (allocation.state === 'provisioning') return allocation;
+  const { sessionId, allocationId } = allocation;
   const { data: job, error } = await admin
     .from('command_jobs')
     .insert({
@@ -184,7 +214,7 @@ export async function createSshTestJob(userId: string, actionId: SshTestActionId
     .single();
 
   if (error) throw error;
-  return getSshTestJob(userId, job.id);
+  return { state: 'job', ...(await getSshTestJob(userId, job.id)) };
 }
 
 export async function getSshTestJob(userId: string, jobId: string): Promise<SshTestJobResponse> {
@@ -241,6 +271,9 @@ export async function endSshTestSession(userId: string): Promise<SshTestSessionE
     if (error.message.includes('SESSION_HAS_RUNNING_JOB')) {
       throw new ApiError(409, 'A command is still running. Wait for it to finish before releasing the VM.');
     }
+    if (error.message.includes('SESSION_PROVISIONING')) {
+      throw new ApiError(409, 'The VM lifecycle operation is still running. Wait for it to finish before ending the session.');
+    }
     throw error;
   }
 
@@ -258,7 +291,7 @@ export async function endSshTestSession(userId: string): Promise<SshTestSessionE
 
 export async function claimNextJob() {
   const admin = requireAdminClient();
-  const { data, error } = await admin.rpc('claim_next_command_job');
+  const { data, error } = await admin.rpc('claim_next_command_job_v2');
   if (error) throw error;
   const claimed = Array.isArray(data) ? data[0] : data;
   if (!claimed) return null;
@@ -273,6 +306,7 @@ export async function claimNextJob() {
       port: claimed.ssh_port as number,
       username: claimed.ssh_username as string,
       credentialRef: (claimed.credential_ref as string | null) ?? null,
+      hostFingerprint: (claimed.ssh_host_fingerprint as string | null) ?? null,
     },
   };
 }

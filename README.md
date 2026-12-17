@@ -7,6 +7,7 @@
 - `apps/web`: React + TypeScript + Vite + Tailwind CSS + Motion
 - `apps/ssh-test-web`: 既存フロントと分離したSSH・Nginx実連携テスト画面
 - `apps/ssh-viewer-web`: Vercel向けの読み取り専用スマホビューアー
+- `apps/provisioner`: PVEホスト上で動く許可リスト式VMライフサイクルワーカー
 - `apps/api`: Node.js + Express + TypeScript
 - `apps/worker`: SSH実行を担当する常駐Node.jsワーカー
 - `packages/shared`: API・レッスン・ジョブの共通型
@@ -71,3 +72,4 @@ VM 102へのSSH接続と、許可済みWeb操作によるNginxのインストー
 - `supabase/migrations/202612170001_ssh_test_pipeline.sql`: SSHジョブのclaim・完了処理
 - `docs/ssh-test.md`: 独立テスト画面、環境変数、VM 102のNginxテスト手順
 - `docs/ssh-viewer.md`: スマホビューアーのローカル確認とVercel引き継ぎ手順
+- `docs/vm-auto-provisioning.md`: VM自動作成・停止・再利用の安全条件と導入手順

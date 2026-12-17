@@ -16,7 +16,7 @@ const apiBaseUrl = requiredEnv('SSH_WORKER_API_BASE_URL').replace(/\/$/, '');
 const workerToken = requiredEnv('SSH_WORKER_TOKEN');
 const privateKeyPath = requiredEnv('SSH_PRIVATE_KEY_PATH');
 const credentialRef = requiredEnv('SSH_CREDENTIAL_REF');
-const expectedFingerprint = requiredEnv('SSH_KNOWN_HOST_FINGERPRINT');
+const fallbackFingerprint = requiredEnv('SSH_KNOWN_HOST_FINGERPRINT');
 const pollInterval = positiveNumber(process.env.SSH_WORKER_POLL_INTERVAL_MS, 2000);
 const connectTimeout = positiveNumber(process.env.SSH_CONNECT_TIMEOUT_MS, 10_000);
 const commandTimeout = Math.min(positiveNumber(process.env.SSH_COMMAND_TIMEOUT_MS, 20_000), 30_000);
@@ -67,6 +67,7 @@ async function executeJob(job: NonNullable<WorkerClaimResponse['job']>): Promise
   const command = commandByAction[job.actionId];
   if (!command) return failedCompletion(startedAt, 'ACTION_NOT_ALLOWED');
 
+  const expectedFingerprint = job.target.hostFingerprint ?? fallbackFingerprint;
   try {
     const result = await runSshCommand(
       {

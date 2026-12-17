@@ -4,7 +4,9 @@ import {
   type SshTestActionId,
   type SshTestConfigResponse,
   type SshTestJobResponse,
+  type SshTestJobSubmissionResponse,
   type SshTestSessionEndResponse,
+  type SshTestSessionStatusResponse,
 } from '@server-assistant/shared';
 import { useEffect, useState } from 'react';
 
@@ -39,10 +41,38 @@ export function SshTestScreen({ session, onSignOut }: { session: Session; onSign
     setNotice(null);
     setJob(null);
     try {
-      let response = await apiRequest<SshTestJobResponse>('/api/ssh-test/jobs', session.access_token, {
+      let submission = await apiRequest<SshTestJobSubmissionResponse>('/api/ssh-test/jobs', session.access_token, {
         method: 'POST',
         body: JSON.stringify({ actionId }),
       });
+      if (submission.state === 'provisioning') {
+        setNotice('空きVMがないため、Ubuntu VMを自動作成しています。画面を閉じずにお待ちください。');
+        const provisioningDeadline = Date.now() + 15 * 60_000;
+        let ready = false;
+        while (Date.now() < provisioningDeadline) {
+          await delay(2000);
+          const status = await apiRequest<SshTestSessionStatusResponse>(
+            '/api/ssh-test/session/status',
+            session.access_token,
+          );
+          if (status.state === 'failed') {
+            throw new Error(`VMの自動作成に失敗しました${status.errorCode ? `: ${status.errorCode}` : ''}`);
+          }
+          if (status.state === 'ready') {
+            setNotice(`${status.targetLabel}の準備が完了しました。コマンドを実行します。`);
+            ready = true;
+            break;
+          }
+        }
+        if (!ready) throw new Error('15分以内にVMの準備完了を確認できませんでした。成功扱いにはしていません。');
+        submission = await apiRequest<SshTestJobSubmissionResponse>('/api/ssh-test/jobs', session.access_token, {
+          method: 'POST',
+          body: JSON.stringify({ actionId }),
+        });
+      }
+      if (submission.state !== 'job') throw new Error('VMの準備がまだ完了していません。');
+
+      let response: SshTestJobResponse = { job: submission.job };
       setJob(response.job);
 
       const waitMilliseconds = actionId === 'nginx.install-and-start' ? 310_000 : 45_000;
@@ -63,7 +93,7 @@ export function SshTestScreen({ session, onSignOut }: { session: Session; onSign
   }
 
   async function endSession() {
-    if (!window.confirm('現在の学習セッションを終了し、VM 102を解放しますか？')) return;
+    if (!window.confirm('現在の学習セッションを終了し、割り当て中のVMを解放しますか？')) return;
     setEnding(true);
     setError(null);
     setNotice(null);

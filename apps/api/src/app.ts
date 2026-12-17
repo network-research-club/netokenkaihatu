@@ -1,6 +1,9 @@
 import type {
   AuthenticatedUserResponse,
   HealthResponse,
+  ProvisionerClaimResponse,
+  ProvisionerCompletionRequest,
+  ProvisionerFailureRequest,
   SshTestConfigResponse,
   WorkerClaimResponse,
   WorkerCompletionRequest,
@@ -8,13 +11,12 @@ import type {
 import cors from 'cors';
 import { timingSafeEqual } from 'node:crypto';
 import express, { type NextFunction, type Request, type Response } from 'express';
+import { ApiError } from './api-error.js';
 import {
   type AuthenticatedRequest,
   requireAuth,
 } from './middleware/require-auth.js';
 import {
-  ApiError,
-  assertSshTestUserAllowed,
   claimNextJob,
   completeJob,
   createSshTestJob,
@@ -25,6 +27,15 @@ import {
   getSshTestTargetName,
   isSshTestActionId,
 } from './ssh-test.js';
+import { assertSshTestUserAllowed } from './ssh-test-access.js';
+import {
+  claimNextVmProvisionRequest,
+  completeVmStartRequest,
+  completeVmStopRequest,
+  completeVmProvisionRequest,
+  failVmProvisionRequest,
+  getSshTestSessionStatus,
+} from './vm-provisioning.js';
 
 import { workerRoutes } from './worker.js';
 import { learnerRoutes } from './learner/routes.js';
@@ -106,6 +117,12 @@ app.post('/api/ssh-test/session/end', requireAuth, async (request: Authenticated
   response.json(await endSshTestSession(user.id));
 });
 
+app.get('/api/ssh-test/session/status', requireAuth, async (request: AuthenticatedRequest, response) => {
+  const user = request.authenticatedUser;
+  if (!user) throw new ApiError(401, 'Authentication required');
+  response.json(await getSshTestSessionStatus(user.id));
+});
+
 app.post('/api/worker/jobs/claim', requireWorker, async (_request, response) => {
   const job = await claimNextJob();
   const result: WorkerClaimResponse = { job };
@@ -118,6 +135,39 @@ app.post('/api/worker/jobs/:jobId/complete', requireWorker, async (request, resp
 
   const completion = parseCompletion(request.body);
   await completeJob(jobId, completion);
+  response.status(204).end();
+});
+
+app.post('/api/provisioner/requests/claim', requireProvisioner, async (_request, response) => {
+  const result: ProvisionerClaimResponse = { request: await claimNextVmProvisionRequest() };
+  response.json(result);
+});
+
+app.post('/api/provisioner/requests/:requestId/complete', requireProvisioner, async (request, response) => {
+  const requestId = singleParam(request.params.requestId);
+  if (!requestId || !isUuid(requestId)) throw new ApiError(400, 'Invalid provisioning request ID');
+  await completeVmProvisionRequest(requestId, parseProvisionerCompletion(request.body));
+  response.status(204).end();
+});
+
+app.post('/api/provisioner/requests/:requestId/fail', requireProvisioner, async (request, response) => {
+  const requestId = singleParam(request.params.requestId);
+  if (!requestId || !isUuid(requestId)) throw new ApiError(400, 'Invalid provisioning request ID');
+  await failVmProvisionRequest(requestId, parseProvisionerFailure(request.body));
+  response.status(204).end();
+});
+
+app.post('/api/provisioner/requests/:requestId/start-complete', requireProvisioner, async (request, response) => {
+  const requestId = singleParam(request.params.requestId);
+  if (!requestId || !isUuid(requestId)) throw new ApiError(400, 'Invalid provisioning request ID');
+  await completeVmStartRequest(requestId);
+  response.status(204).end();
+});
+
+app.post('/api/provisioner/requests/:requestId/stop-complete', requireProvisioner, async (request, response) => {
+  const requestId = singleParam(request.params.requestId);
+  if (!requestId || !isUuid(requestId)) throw new ApiError(400, 'Invalid provisioning request ID');
+  await completeVmStopRequest(requestId);
   response.status(204).end();
 });
 
@@ -157,6 +207,25 @@ function requireWorker(request: Request, response: Response, next: NextFunction)
   next();
 }
 
+function requireProvisioner(request: Request, response: Response, next: NextFunction) {
+  const expectedToken = process.env.VM_PROVISIONER_TOKEN?.trim();
+  if (!expectedToken) {
+    response.status(503).json({ error: 'VM provisioner authentication is not configured' });
+    return;
+  }
+  if (!tokensMatch(expectedToken, request.header('x-provisioner-token') ?? '')) {
+    response.status(401).json({ error: 'VM provisioner authentication failed' });
+    return;
+  }
+  next();
+}
+
+function tokensMatch(expectedToken: string, suppliedToken: string) {
+  const expected = Buffer.from(expectedToken);
+  const supplied = Buffer.from(suppliedToken);
+  return expected.length === supplied.length && timingSafeEqual(expected, supplied);
+}
+
 function parseCompletion(value: unknown): WorkerCompletionRequest {
   if (!value || typeof value !== 'object') throw new ApiError(400, 'Invalid completion payload');
   const input = value as Record<string, unknown>;
@@ -189,6 +258,68 @@ function parseCompletion(value: unknown): WorkerCompletionRequest {
     durationMs: input.durationMs as number,
     ...(typeof input.errorCode === 'string' ? { errorCode: input.errorCode } : {}),
   };
+}
+
+function parseProvisionerCompletion(value: unknown): ProvisionerCompletionRequest {
+  if (!value || typeof value !== 'object') throw new ApiError(400, 'Invalid provisioning completion payload');
+  const input = value as Record<string, unknown>;
+  const integer = (field: string, minimum: number, maximum: number) => {
+    const result = Number(input[field]);
+    if (!Number.isInteger(result) || result < minimum || result > maximum) {
+      throw new ApiError(400, `Invalid ${field}`);
+    }
+    return result;
+  };
+  const text = (field: string, maximum: number) => {
+    const result = typeof input[field] === 'string' ? input[field].trim() : '';
+    if (!result || result.length > maximum) throw new ApiError(400, `Invalid ${field}`);
+    return result;
+  };
+
+  const vmName = text('vmName', 80);
+  const guestIp = text('guestIp', 45);
+  const hostFingerprint = text('hostFingerprint', 120);
+  if (!/^[a-z0-9][a-z0-9-]*$/i.test(vmName)) throw new ApiError(400, 'Invalid vmName');
+  if (!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(guestIp)) throw new ApiError(400, 'Invalid guestIp');
+  if (!/^SHA256:[A-Za-z0-9+/=]+$/.test(hostFingerprint)) throw new ApiError(400, 'Invalid hostFingerprint');
+
+  return {
+    proxmoxVmid: integer('proxmoxVmid', 100, 999_999_999),
+    vmName,
+    guestIp,
+    sshHost: text('sshHost', 255),
+    sshPort: integer('sshPort', 1, 65_535),
+    sshUsername: text('sshUsername', 64),
+    credentialRef: text('credentialRef', 200),
+    hostFingerprint,
+    templateVersion: text('templateVersion', 50),
+  };
+}
+
+function parseProvisionerFailure(value: unknown): ProvisionerFailureRequest {
+  if (!value || typeof value !== 'object') throw new ApiError(400, 'Invalid provisioning failure payload');
+  const input = value as Record<string, unknown>;
+  const errorCode = typeof input.errorCode === 'string' ? input.errorCode.trim() : '';
+  if (!/^[A-Z0-9_]{1,80}$/.test(errorCode)) throw new ApiError(400, 'Invalid errorCode');
+  const result: ProvisionerFailureRequest = { errorCode };
+  if (input.proxmoxVmid !== undefined) {
+    const vmid = Number(input.proxmoxVmid);
+    if (!Number.isInteger(vmid) || vmid < 100 || vmid > 999_999_999) throw new ApiError(400, 'Invalid proxmoxVmid');
+    result.proxmoxVmid = vmid;
+  }
+  if (input.vmName !== undefined) {
+    if (typeof input.vmName !== 'string' || !/^[a-z0-9][a-z0-9-]{0,79}$/i.test(input.vmName)) {
+      throw new ApiError(400, 'Invalid vmName');
+    }
+    result.vmName = input.vmName;
+  }
+  if (input.guestIp !== undefined) {
+    if (typeof input.guestIp !== 'string' || !/^\d{1,3}(?:\.\d{1,3}){3}$/.test(input.guestIp)) {
+      throw new ApiError(400, 'Invalid guestIp');
+    }
+    result.guestIp = input.guestIp;
+  }
+  return result;
 }
 
 function isUuid(value: string) {

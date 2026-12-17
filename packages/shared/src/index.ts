@@ -137,6 +137,29 @@ export interface SshTestJobResponse {
   };
 }
 
+export type VmProvisionRequestStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+
+export type SshTestJobSubmissionResponse =
+  | ({ state: 'job' } & SshTestJobResponse)
+  | {
+      state: 'provisioning';
+      sessionId: string;
+      requestId: string;
+      status: Extract<VmProvisionRequestStatus, 'queued' | 'running'>;
+    };
+
+export type SshTestSessionStatusResponse =
+  | { state: 'idle' }
+  | { state: 'starting'; sessionId: string }
+  | {
+      state: 'provisioning';
+      sessionId: string;
+      requestId: string;
+      status: Extract<VmProvisionRequestStatus, 'queued' | 'running'>;
+    }
+  | { state: 'ready'; sessionId: string; vmInstanceId: string; targetLabel: string }
+  | { state: 'failed'; sessionId: string; errorCode?: string };
+
 export interface SshTestSessionEndResponse {
   released: boolean;
   sessionId?: string;
@@ -153,6 +176,7 @@ export interface WorkerClaimResponse {
       port: number;
       username: string;
       credentialRef: string | null;
+      hostFingerprint: string | null;
     };
   };
 }
@@ -165,6 +189,39 @@ export interface WorkerCompletionRequest {
   outputTruncated: boolean;
   durationMs: number;
   errorCode?: string;
+}
+
+export interface ProvisionerClaimResponse {
+  request: null | {
+    id: string;
+    sessionId: string;
+    userId: string;
+    labHostId: string;
+    operation: 'create' | 'start' | 'stop';
+    proxmoxVmid?: number;
+    vmName?: string;
+    guestIp?: string;
+    sshPort?: number;
+  };
+}
+
+export interface ProvisionerCompletionRequest {
+  proxmoxVmid: number;
+  vmName: string;
+  guestIp: string;
+  sshHost: string;
+  sshPort: number;
+  sshUsername: string;
+  credentialRef: string;
+  hostFingerprint: string;
+  templateVersion: string;
+}
+
+export interface ProvisionerFailureRequest {
+  errorCode: string;
+  proxmoxVmid?: number;
+  vmName?: string;
+  guestIp?: string;
 }
 
 export interface LessonStep {

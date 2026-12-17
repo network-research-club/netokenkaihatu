@@ -15,8 +15,10 @@
     "dev": "concurrently -n web,api -c blue,green \"npm run dev -w @server-assistant/web\" \"npm run dev -w @server-assistant/api\"",
     "dev:ssh-test": "concurrently -n test,api,worker -c blue,green,magenta \"npm run dev -w @server-assistant/ssh-test-web\" \"npm run dev -w @server-assistant/api\" \"npm run dev -w @server-assistant/worker\"",
     "dev:ssh-viewer": "npm run dev -w @server-assistant/ssh-viewer-web",
+    "dev:provisioner": "npm run dev -w @server-assistant/provisioner",
     "build:ssh-test": "npm run build -w @server-assistant/shared && npm run build -w @server-assistant/api && npm run build -w @server-assistant/worker && npm run build -w @server-assistant/ssh-test-web",
     "build:ssh-viewer": "npm run build -w @server-assistant/shared && npm run build -w @server-assistant/ssh-viewer-web",
+    "build:provisioner": "npm run build -w @server-assistant/shared && npm run build -w @server-assistant/api && npm run build -w @server-assistant/provisioner",
     "build": "npm run build -w @server-assistant/shared && npm run build -w @server-assistant/api && npm run build -w @server-assistant/worker && npm run build -w @server-assistant/web",
     "typecheck": "npm run typecheck -w @server-assistant/shared && npm run typecheck -w @server-assistant/api && npm run typecheck -w @server-assistant/worker && npm run typecheck -w @server-assistant/web",
     "lint": "eslint ."
