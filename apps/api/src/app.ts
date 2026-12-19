@@ -32,6 +32,7 @@ import {
   claimNextVmProvisionRequest,
   completeVmStartRequest,
   completeVmStopRequest,
+  finishPracticeReset,
   completeVmProvisionRequest,
   failVmProvisionRequest,
   getSshTestSessionStatus,
@@ -145,9 +146,20 @@ app.post('/api/worker/jobs/:jobId/complete', requireWorker, async (request, resp
   response.status(204).end();
 });
 
-app.post('/api/provisioner/requests/claim', requireProvisioner, async (_request, response) => {
-  const result: ProvisionerClaimResponse = { request: await claimNextVmProvisionRequest() };
+app.post('/api/provisioner/requests/claim', requireProvisioner, async (request, response) => {
+  const result: ProvisionerClaimResponse = { request: await claimNextVmProvisionRequest(request.body?.supportsPracticeReset === true) };
   response.json(result);
+});
+
+app.post('/api/provisioner/practice-resets/:id/finish', requireProvisioner, async (request, response) => {
+  const id = singleParam(request.params.id);
+  if (!id || !isUuid(id)) throw new ApiError(400, 'Invalid practice reset ID');
+  const errorCode = request.body?.errorCode;
+  if (errorCode !== null && (typeof errorCode !== 'string' || !/^[A-Z0-9_]{1,80}$/.test(errorCode))) {
+    throw new ApiError(400, 'Invalid errorCode');
+  }
+  await finishPracticeReset(id, errorCode);
+  response.status(204).end();
 });
 
 app.post('/api/provisioner/requests/:requestId/complete', requireProvisioner, async (request, response) => {

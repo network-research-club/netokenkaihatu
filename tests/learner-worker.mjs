@@ -49,6 +49,12 @@ const mock = createServer(async (req, res) => {
         assert.equal(body.p_job_id, jobId);
         assert.deepEqual(body.p_observed_state, mapObservation);
         return json(null);
+      case '/rest/v1/rpc/begin_web_practice_reset':
+        assert.deepEqual(body, { p_user_id: me, p_session_id: id });
+        return json({ id: requestId, status: 'queued' });
+      case '/rest/v1/web_practice_resets':
+        assert.equal(url.searchParams.get('user_id'), 'eq.' + me);
+        return json(url.searchParams.get('id') === 'eq.' + requestId ? [{ id: requestId, status: 'succeeded' }] : []);
       case '/rest/v1/rpc/start_learning_session':
         assert.deepEqual(body, { p_user_id: me, p_lesson_id: lesson });
         return noCapacity ? json({ code: 'P0001', message: 'NO_VM_AVAILABLE' }, 400) : json(row);
@@ -155,6 +161,13 @@ try {
   }
   assert.equal((await completePractice(mapObservation)).status, 204);
   assert.equal((await completePractice({ ...mapObservation, files: { ...mapObservation.files, draftPage: 'yes' } })).status, 400);
+  process.env.LEARNER_VM_ENABLED = 'true';
+  await call('/practice/reset', 401, { sessionId: id, confirmed: true }, false);
+  await call('/practice/reset', 400, { sessionId: id });
+  assert.deepEqual(await call('/practice/reset', 202, { sessionId: id, confirmed: true, userId: 'other' }),
+    { id: requestId, status: 'queued' });
+  assert.equal((await call('/practice/reset/' + requestId, 200)).status, 'succeeded');
+  await call('/practice/reset/' + jobId, 404);
   assert.equal(fail, null);
   console.log('Learner API HTTP smoke checks passed');
 } finally {

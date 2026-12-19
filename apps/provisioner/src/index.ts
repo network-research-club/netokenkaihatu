@@ -6,7 +6,7 @@ import type {
 import dotenv from 'dotenv';
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { access, appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { access, appendFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -61,6 +61,7 @@ async function pollForever() {
     try {
       const claimed = await apiRequest<ProvisionerClaimResponse>('/api/provisioner/requests/claim', {
         method: 'POST',
+        body: JSON.stringify({ supportsPracticeReset: true }),
       });
       if (claimed.request) {
         await handleRequest(claimed.request);
@@ -74,6 +75,11 @@ async function pollForever() {
 }
 
 async function handleRequest(request: NonNullable<ProvisionerClaimResponse['request']>) {
+  if (request.operation === 'practice-reset') {
+    await handlePracticeReset(request);
+    return;
+  }
+
   let vmid: number | undefined = request.proxmoxVmid;
   let vmName: string | undefined = request.vmName;
   let guestIp: string | undefined = request.guestIp;
@@ -165,6 +171,67 @@ async function handleRequest(request: NonNullable<ProvisionerClaimResponse['requ
   }
 }
 
+async function handlePracticeReset(request: NonNullable<ProvisionerClaimResponse['request']>) {
+  let errorCode: string | null = null;
+  try {
+    await retirePracticeVm(request.proxmoxVmid, request.vmName, request.guestIp);
+  } catch (error) {
+    errorCode = classifyError(error);
+    console.error(`practice reset ${request.id} failed: ${errorCode}`, messageFrom(error));
+  }
+
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await apiRequest(`/api/provisioner/practice-resets/${request.id}/finish`, {
+        method: 'POST',
+        body: JSON.stringify({ errorCode }),
+      });
+      return;
+    } catch (error) {
+      if (attempt >= 2) throw error;
+      await delay(config.pollIntervalMs);
+    }
+  }
+}
+
+async function retirePracticeVm(vmid: number | undefined, name: string | undefined, guestIp: string | undefined) {
+  if (vmid === undefined || !Number.isInteger(vmid) || vmid < config.vmidMin || vmid > config.vmidMax
+    || vmid === config.templateVmid || name !== `${config.vmNamePrefix}-${vmid}` || !guestIp || !config.guestIps.includes(guestIp)) {
+    throw new ProvisioningError('INVALID_PRACTICE_RESET_VM');
+  }
+
+  const inventory = await readVmInventory();
+  if (inventory.some(vm => vm.vmid === vmid)) {
+    const { stdout: vmConfig } = await run('/usr/sbin/qm', ['config', String(vmid)], 30_000);
+    const vmName = /^name:[ \t]*(\S+)$/m.exec(vmConfig)?.[1];
+    const vmIp = /^ipconfig0:[ \t]*ip=([^/,]+)\//m.exec(vmConfig)?.[1];
+    const mac = /^net0:[ \t]*virtio=([0-9a-f]{2}(?::[0-9a-f]{2}){5})(?:,|$)/im.exec(vmConfig)?.[1];
+    if (vmName !== name || vmIp !== guestIp || !mac || /^template:[ \t]*1\b/m.test(vmConfig)) {
+      throw new ProvisioningError('PRACTICE_RESET_VM_MISMATCH');
+    }
+    await stopExistingVm(vmid);
+    const tap = `"tap${vmid}i0"`;
+    await ensureNftSetElement(config.l2MacSet, `${tap} . ${mac}`, false);
+    await ensureNftSetElement(config.l2IpSet, `${tap} . ${guestIp}`, false);
+    await run('/usr/sbin/qm', ['destroy', String(vmid)], 180_000);
+    if ((await readVmInventory()).some(vm => vm.vmid === vmid)) {
+      throw new ProvisioningError('PRACTICE_RESET_VM_STILL_PRESENT');
+    }
+  }
+
+  const service = tunnelServiceName(vmid);
+  await run('/usr/bin/systemctl', ['disable', '--now', service], 60_000, true);
+  const tunnel = await run('/usr/bin/systemctl', ['is-active', service], 30_000, true);
+  if (['active', 'activating', 'reloading', 'deactivating'].includes(tunnel.stdout.trim())) {
+    throw new ProvisioningError('PRACTICE_RESET_TUNNEL_RUNNING');
+  }
+  await rm(`/etc/systemd/system/${service}`, { force: true });
+  await run('/usr/bin/systemctl', ['daemon-reload'], 30_000);
+
+  const knownHost = await run('/usr/bin/ssh-keygen', ['-F', guestIp, '-f', knownHostsPath], 30_000, true);
+  if (knownHost.exitCode === 0) await run('/usr/bin/ssh-keygen', ['-R', guestIp, '-f', knownHostsPath], 30_000);
+}
+
 async function startExistingVm(vmid: number, guestIp: string) {
   await assertResourceBudget();
   await ensureVmNetworkAccess(vmid, guestIp);
@@ -192,6 +259,7 @@ async function preflight() {
   await Promise.all([
     access('/usr/sbin/qm', constants.X_OK),
     access('/usr/bin/ssh', constants.X_OK),
+    access('/usr/bin/ssh-keygen', constants.X_OK),
     access('/usr/bin/ssh-keyscan', constants.X_OK),
     access('/usr/bin/systemctl', constants.X_OK),
     access('/usr/sbin/nft', constants.X_OK),
@@ -218,16 +286,16 @@ async function ensureVmNetworkAccess(vmid: number, guestIp: string) {
   await ensureNftSetElement(config.l2IpSet, `"${tapName}" . ${guestIp}`);
 }
 
-async function ensureNftSetElement(setName: string, element: string) {
+async function ensureNftSetElement(setName: string, element: string, present = true) {
   const current = await run('/usr/sbin/nft', [
     'list', 'set', 'bridge', config.l2NftTable, setName,
   ], 30_000);
-  if (current.stdout.toLowerCase().includes(element.toLowerCase())) return;
+  if (current.stdout.toLowerCase().includes(element.toLowerCase()) === present) return;
 
   await runWithInput(
     '/usr/sbin/nft',
     ['-f', '-'],
-    `add element bridge ${config.l2NftTable} ${setName} { ${element} }\n`,
+    `${present ? 'add' : 'delete'} element bridge ${config.l2NftTable} ${setName} { ${element} }\n`,
     30_000,
   );
 }

@@ -27,6 +27,7 @@ export function LearnApp({ live, accountLabel, onSignOut }: { live: boolean; acc
   const [completed, setCompleted] = useState(() => new Set<string>());
   const [accountAction, setAccountAction] = useState('');
   const [accountMessage, setAccountMessage] = useState('');
+  const [confirmReset, setConfirmReset] = useState(false);
   const [vmStatus, setVmStatus] = useState(vmStarting);
   const [vmAttempt, setVmAttempt] = useState(0);
   const showVmConnected = useCallback(() => setVmStatus(vmConnected), []);
@@ -74,6 +75,26 @@ export function LearnApp({ live, accountLabel, onSignOut }: { live: boolean; acc
     setLessons(old => old.map(lesson => lesson.id === 'web-server' ? { ...lesson, solvedCount } : lesson));
   }
 
+  async function resetPractice() {
+    if (accountAction || !confirmReset) return;
+    setConfirmReset(false);
+    setAccountAction('学習履歴と演習VMを初期化しています…');
+    setAccountMessage('');
+    try {
+      await practiceSession.reset();
+      applyProgress(new Set());
+      setJustCleared(null);
+      setView({ screen: 'list' });
+      setVmStatus(vmStarting);
+      setPracticeSession(new PracticeSession());
+      setAccountMessage('学習履歴を初期化しました。新しい演習VMを準備しています。');
+    } catch (error) {
+      setAccountMessage(error instanceof Error ? error.message : '初期化を確認できませんでした。');
+    } finally {
+      setAccountAction('');
+    }
+  }
+
   useEffect(() => {
     if (!live) return;
     const controller = new AbortController();
@@ -81,7 +102,7 @@ export function LearnApp({ live, accountLabel, onSignOut }: { live: boolean; acc
       if (!controller.signal.aborted) applyProgress(completedQuestions(progress));
     }).catch(() => { if (!controller.signal.aborted) console.warn('進捗を取得できませんでした'); });
     return () => controller.abort();
-  }, [live]);
+  }, [live, practiceSession]);
   // 直前にクリアした問。詳細画面の履歴で強調する
   const [justCleared, setJustCleared] = useState<{ lessonId: string; number: number } | null>(null);
 
@@ -185,13 +206,30 @@ export function LearnApp({ live, accountLabel, onSignOut }: { live: boolean; acc
             {(accountAction || accountMessage) && (
               <p role="status" className="mt-3 text-sm text-slate-600">{accountAction || accountMessage}</p>
             )}
-            <button
-              type="button"
-              onClick={() => setLessons(initialLessons)}
-              className="mt-2 block text-xs text-slate-400 underline"
-            >
-              モックの進捗を初期状態に戻す
-            </button>
+            {live ? (
+              confirmReset ? (
+                <div className="mt-4 max-w-xs rounded-xl border border-rose-300 bg-white p-3 text-sm">
+                  <p>「Webサーバー構築」の進捗、コマンド出力、保存したHTMLが消えます。今の演習VMは削除され、新しいVMが作成されます。元には戻せません。</p>
+                  <div className="mt-3 flex justify-center gap-2">
+                    <button type="button" onClick={() => setConfirmReset(false)} className="rounded-lg border border-slate-300 px-3 py-2">
+                      キャンセル
+                    </button>
+                    <button type="button" onClick={() => void resetPractice()} className="rounded-lg bg-rose-700 px-3 py-2 text-white">
+                      初期化する
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button type="button" disabled={Boolean(accountAction)} onClick={() => setConfirmReset(true)}
+                  className="mt-3 rounded-xl border border-rose-300 bg-white px-4 py-2 text-sm text-rose-800 disabled:opacity-50">
+                  学習履歴と演習VMを初期化
+                </button>
+              )
+            ) : (
+              <button type="button" onClick={() => setLessons(initialLessons)} className="mt-2 block text-xs text-slate-400 underline">
+                モックの進捗を初期状態に戻す
+              </button>
+            )}
           </Placeholder>
         )}
       </div>

@@ -112,8 +112,23 @@ export async function getSshTestSessionStatus(userId: string): Promise<SshTestSe
   return { state: 'starting', sessionId: session.id };
 }
 
-export async function claimNextVmProvisionRequest(): Promise<ProvisionerClaimResponse['request']> {
+export async function claimNextVmProvisionRequest(supportsPracticeReset = false): Promise<ProvisionerClaimResponse['request']> {
   const admin = requireAdminClient();
+  if (supportsPracticeReset) {
+    const reset = await admin.rpc('claim_web_practice_reset');
+    if (reset.error && reset.error.code !== 'PGRST202') throw reset.error;
+    const request = Array.isArray(reset.data) ? reset.data[0] : reset.data;
+    if (request) return {
+      id: request.request_id,
+      sessionId: request.session_id,
+      userId: request.user_id,
+      labHostId: request.lab_host_id,
+      operation: 'practice-reset',
+      proxmoxVmid: request.proxmox_vmid,
+      vmName: request.vm_name,
+      guestIp: request.guest_ip,
+    };
+  }
   const { data, error } = await admin.rpc('claim_next_vm_lifecycle_request');
   if (error) throw error;
   const request = Array.isArray(data) ? data[0] : data;
@@ -129,6 +144,12 @@ export async function claimNextVmProvisionRequest(): Promise<ProvisionerClaimRes
     ...(request.guest_ip ? { guestIp: request.guest_ip as string } : {}),
     ...(request.ssh_port ? { sshPort: request.ssh_port as number } : {}),
   };
+}
+
+export async function finishPracticeReset(requestId: string, errorCode: string | null) {
+  const admin = requireAdminClient();
+  const { error } = await admin.rpc('finish_web_practice_reset', { p_request_id: requestId, p_error_code: errorCode });
+  if (error) throw error;
 }
 
 export async function completeVmProvisionRequest(

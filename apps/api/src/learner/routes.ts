@@ -76,6 +76,7 @@ function databaseError(response: Response, error: { code?: string; message: stri
       case 'PREPARATION_REQUIRED':
       case 'SESSION_PROVISIONING':
       case 'SESSION_HAS_RUNNING_JOB':
+      case 'PRACTICE_RESET_PENDING':
       case 'HOST_CAPACITY_REACHED':
       case 'NO_PROVISION_HOST_AVAILABLE':
         return fail(response, 409, error.message);
@@ -92,6 +93,34 @@ learnerRoutes.get('/practice/config', requireAuth, async (request: Authenticated
   const { data, error } = await db.rpc('web_practice_course_version');
   if (error && error.code !== 'PGRST202') return databaseError(response, error);
   return response.json({ enabled: true, courseReady: data === 2 });
+});
+
+learnerRoutes.post('/practice/reset', requireAuth, async (request: AuthenticatedRequest, response) => {
+  const userId = request.authenticatedUser?.id;
+  if (!userId) return fail(response, 401, 'AUTHENTICATION_REQUIRED');
+  if (!db || process.env.LEARNER_VM_ENABLED !== 'true') return fail(response, 503, 'PRACTICE_VM_NOT_ENABLED');
+  const { sessionId, confirmed } = request.body ?? {};
+  if (confirmed !== true || typeof sessionId !== 'string' || !uuid.test(sessionId)) {
+    return fail(response, 400, 'INVALID_RESET_REQUEST');
+  }
+  const { data, error } = await db.rpc('begin_web_practice_reset', { p_user_id: userId, p_session_id: sessionId });
+  if (error?.code === 'PGRST202') return fail(response, 503, 'PRACTICE_RESET_NOT_CONFIGURED');
+  if (error) return databaseError(response, error);
+  const reset = Array.isArray(data) ? data[0] : data;
+  return response.status(202).json({ id: reset.id, status: reset.status });
+});
+
+learnerRoutes.get('/practice/reset/:id', requireAuth, async (request: AuthenticatedRequest, response) => {
+  const userId = request.authenticatedUser?.id;
+  if (!userId) return fail(response, 401, 'AUTHENTICATION_REQUIRED');
+  if (!db) return fail(response, 503, 'DATABASE_NOT_CONFIGURED');
+  const id = request.params.id;
+  if (typeof id !== 'string' || !uuid.test(id)) return fail(response, 400, 'INVALID_RESET_REQUEST');
+  const { data, error } = await db.from('web_practice_resets').select('id,status')
+    .eq('id', id).eq('user_id', userId).maybeSingle();
+  if (error) return databaseError(response, error);
+  if (!data) return fail(response, 404, 'RESET_REQUEST_NOT_FOUND');
+  return response.json(data);
 });
 
 learnerRoutes.get('/sessions/current', requireAuth, async (request: AuthenticatedRequest, response) => {

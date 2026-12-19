@@ -203,12 +203,17 @@ export interface ProvisionerClaimResponse {
     sessionId: string;
     userId: string;
     labHostId: string;
-    operation: 'create' | 'start' | 'stop';
+    operation: 'create' | 'start' | 'stop' | 'practice-reset';
     proxmoxVmid?: number;
     vmName?: string;
     guestIp?: string;
     sshPort?: number;
   };
+}
+
+export interface PracticeResetState {
+  id: string;
+  status: 'queued' | 'running' | 'succeeded' | 'failed';
 }
 
 export interface ProvisionerCompletionRequest {

@@ -1,4 +1,4 @@
-import { WEB_PRACTICE_STEPS, matchesWebPracticeCommand, type CommandJob, type LearningSession, type PracticeObservedState, type WorkerJobResult } from '@server-assistant/shared';
+import { WEB_PRACTICE_STEPS, matchesWebPracticeCommand, type CommandJob, type LearningSession, type PracticeObservedState, type PracticeResetState, type WorkerJobResult } from '@server-assistant/shared';
 import { supabase } from '../../lib/supabase';
 
 const errors: Record<string, string> = {
@@ -7,6 +7,9 @@ const errors: Record<string, string> = {
   SESSION_ALREADY_OPEN: '別の演習か簡易テストを先に終了してください',
   SESSION_HAS_RUNNING_JOB: 'コマンドの実行完了を待ってから終了してください',
   SESSION_PROVISIONING: 'VMの起動完了を待ってから終了します',
+  SESSION_NOT_READY: '演習VMの確保が完了してから初期化できます',
+  PRACTICE_RESET_PENDING: '演習VMの初期化中です。プロフィールで初期化の状況を確認できます',
+  PRACTICE_RESET_NOT_CONFIGURED: '学習履歴を初期化するサーバー設定がまだ完了していません',
   PREPARATION_REQUIRED: '先にVMを準備してください',
   PRACTICE_VM_NOT_ENABLED: '実機演習のサーバー設定がまだ完了していません',
   INVALID_PAGE_TEXT: 'ページ本文を200バイト以内で入力してください',
@@ -171,6 +174,25 @@ export class PracticeSession {
     return result?.observedState?.previewOpened === true;
   }
 
+  async reset() {
+    await this.reserving?.catch(() => undefined);
+    const { signal } = this.controller;
+    const id = this.id || (await api<{ session: LearningSession | null }>('/sessions/current', signal)).session?.id;
+    if (!id) throw new Error(errors.SESSION_NOT_READY);
+
+    let reset = await api<PracticeResetState>('/practice/reset', signal, { sessionId: id, confirmed: true });
+    const deadline = Date.now() + 10 * 60_000;
+    while (reset.status === 'queued' || reset.status === 'running') {
+      if (Date.now() >= deadline) throw new Error('初期化は処理中です。プロフィールで「初期化する」をもう一度選ぶと状況を確認できます');
+      await wait();
+      reset = await api<PracticeResetState>('/practice/reset/' + reset.id, signal);
+    }
+    if (reset.status !== 'succeeded') {
+      throw new Error('VMの初期化に失敗しました。学習履歴は残っています。時間をおいて再試行してください');
+    }
+    this.controller.abort();
+  }
+
   async end(onProvisioning: () => void) {
     // A failed response can still mean the server reserved a VM. Check before signing out.
     await this.reserving?.catch(() => undefined);
@@ -181,6 +203,11 @@ export class PracticeSession {
       try {
         await api(path, signal, {});
       } catch (error) {
+        if (error instanceof PracticeApiError && error.code === 'PRACTICE_RESET_PENDING') {
+          // The server already reserved this VM for reset and will finish without the browser.
+          this.controller.abort();
+          return;
+        }
         if (!(error instanceof PracticeApiError) || error.code !== 'SESSION_PROVISIONING') throw error;
         onProvisioning();
         await this.waitForVm(id);
