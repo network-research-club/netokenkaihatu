@@ -1,15 +1,12 @@
 import { PRACTICE_PAGE_MAX_BYTES, WEB_PRACTICE_STEPS, matchesWebPracticeCommand } from '@server-assistant/shared';
 import { PracticeSession, unobservedPracticeState } from './livePractice';
-import { useEffect, useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react';
 import {
   BackIcon,
   CheckIcon,
-  CloseIcon,
-  GlobeIcon,
+  FlagIcon,
   KeyboardIcon,
-  MenuIcon,
-  PulseIcon,
-  ReloadIcon,
+  ListIcon,
   SideChevronIcon,
 } from './icons';
 import { CommandBuilder } from './CommandTokens';
@@ -40,8 +37,8 @@ function readToolsRailOpen() {
 /** 左端からこの距離（px）以上スワイプしたら戻る */
 const SWIPE_BACK_DISTANCE = 90;
 
-type Panel = 'mission' | 'progress';
-type Tool = 'browser' | 'status';
+/** 左下のつまみから開くもの。ミッションか進捗。何も選んでいないときはファイルマップを出す */
+type Tool = 'mission' | 'progress';
 export type AfterClear = 'next' | 'detail';
 
 export function PracticeScreen({
@@ -68,7 +65,6 @@ export function PracticeScreen({
 }) {
   const total = totalQuestions(lesson);
   const isLastQuestion = questionNumber >= total;
-  const [panel, setPanel] = useState<Panel>('mission');
   // 左のアイコン列で選んでいる道具。null ならミッションを出す。問ごとに選択なしから始める
   const [tool, setTool] = useState<Tool | null>(null);
   // アイコン列の開閉。前の状態を覚えておき、次の問や再読み込みのあとも引き継ぐ
@@ -333,66 +329,71 @@ export function PracticeScreen({
               {question.title}
             </h1>
           </div>
-          {/* 進捗を開くボタンは、上の欄の右下の端に置く（左下の「＞」と対になる） */}
           <span aria-hidden="true" />
         </header>
 
         <div className="flex h-[42%] shrink-0 bg-slate-50">
-          {railOpen && (
-            <ToolsRail
-              tool={tool}
-              onSelect={(next) => {
-                // 選んでいる道具をもう一度押すと選択が外れ、ミッションに戻る
-                setTool((current) => (current === next ? null : next));
-                setPanel('mission');
-              }}
-              onClose={() => changeRailOpen(false)}
-            />
-          )}
           <div className="relative min-w-0 flex-1">
-            {!railOpen && (
-              // 閉じているときは、左下の端に「＞」のつまみを中身に重ねて出す（＜と同じく下に置く）
+            {/*
+              左下の端のつまみ。閉じているときは「＞」だけ、押すと横に伸びて
+              ミッション（M）・進捗（P）のボタンが並ぶ：|>|  →  | M P |<|
+            */}
+            <div className="absolute bottom-3 left-0 z-10 flex h-10 items-center rounded-r-xl border border-l-0 border-slate-200 bg-white text-slate-700 shadow-md">
+              <div
+                className={`flex items-center gap-1 overflow-hidden transition-[max-width,padding] duration-200 ease-out ${
+                  railOpen ? 'max-w-24 pl-1.5' : 'max-w-0 pl-0'
+                }`}
+                aria-hidden={!railOpen}
+                inert={!railOpen}
+              >
+                {[
+                  { id: 'mission' as const, label: 'ミッション', icon: <FlagIcon className="size-5" /> },
+                  { id: 'progress' as const, label: '進捗', icon: <ListIcon className="size-5" /> },
+                ].map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    // 選んでいるボタンをもう一度押すと選択が外れ、ファイルマップに戻る
+                    onClick={() => setTool((current) => (current === item.id ? null : item.id))}
+                    aria-label={item.label}
+                    aria-pressed={tool === item.id}
+                    title={item.label}
+                    className={`grid size-8 shrink-0 place-items-center rounded-lg ${
+                      tool === item.id ? 'bg-blue-100 text-blue-700' : 'text-slate-500 active:bg-slate-100'
+                    }`}
+                  >
+                    {item.icon}
+                  </button>
+                ))}
+                <span aria-hidden="true" className="ml-0.5 h-6 w-px shrink-0 bg-slate-200" />
+              </div>
               <button
                 type="button"
-                aria-label="道具のアイコン列を開く"
-                onClick={() => changeRailOpen(true)}
-                className="absolute bottom-3 left-0 z-10 grid h-10 w-6 place-items-center rounded-r-xl border border-l-0 border-slate-200 bg-white text-slate-700 shadow-md active:bg-slate-100"
+                aria-label={railOpen ? 'ミッションと進捗のボタンをしまう' : 'ミッションと進捗のボタンを出す'}
+                aria-expanded={railOpen}
+                onClick={() => changeRailOpen(!railOpen)}
+                className="grid h-full w-6 place-items-center rounded-r-xl active:bg-slate-100"
               >
-                <SideChevronIcon direction="right" className="size-5" />
+                <SideChevronIcon direction={railOpen ? 'left' : 'right'} className="size-5" />
               </button>
-            )}
-            {/* 右下の端の「≡」のつまみ。進捗の欄を開き、開いている間は「✕」で閉じる */}
-            <button
-              type="button"
-              aria-label={panel === 'progress' ? '進捗を閉じる' : '進捗を開く'}
-              aria-expanded={panel === 'progress'}
-              onClick={() => setPanel(panel === 'progress' ? 'mission' : 'progress')}
-              className="absolute bottom-3 right-0 z-10 grid h-10 w-6 place-items-center rounded-l-xl border border-r-0 border-slate-200 bg-white text-slate-700 shadow-md active:bg-slate-100"
-            >
-              {panel === 'progress' ? <CloseIcon className="size-5" /> : <MenuIcon className="size-5" />}
-            </button>
+            </div>
             <div className="h-full overflow-y-auto">
-              {panel === 'mission' && tool !== null && (live ? <p className="p-4 text-sm">実機の確認結果 {stateText}</p> : <ToolContent tool={tool} nginxActive={currentState.active === true} />)}
-
-            {panel === 'mission' && tool === null &&
-              (hasNginxMap ? (
-                <div className="h-full bg-[#061323]">
-                  <NginxMap {...currentState} live={live} files={live ? observed.files : undefined} />
+              {/* 下に左下のつまみが重なるので、下を広めに空ける */}
+              {tool === 'mission' && <div className="p-4 pb-16">{missionCard}</div>}
+              {tool === 'progress' && (
+                <div className="pb-12">
+                  <ProgressPanel lesson={lesson} solvedCount={solvedCount} total={total} onExit={() => void leave(onExit)} />
                 </div>
-              ) : (
-                <div className="p-4">{missionCard}</div>
-              ))}
+              )}
 
-            {panel === 'progress' && (
-              <ProgressPanel
-                lesson={lesson}
-                solvedCount={solvedCount}
-                total={total}
-                mission={missionCard}
-                onExit={() => void leave(onExit)}
-              />
-            )}
-
+              {tool === null &&
+                (hasNginxMap ? (
+                  <div className="h-full bg-[#061323]">
+                    <NginxMap {...currentState} live={live} files={live ? observed.files : undefined} />
+                  </div>
+                ) : (
+                  <div className="p-4">{missionCard}</div>
+                ))}
             </div>
           </div>
         </div>
@@ -644,20 +645,16 @@ function ProgressPanel({
   lesson,
   solvedCount,
   total,
-  mission,
   onExit,
 }: {
   lesson: LessonMock;
   solvedCount: number;
   total: number;
-  mission: ReactNode;
   onExit: () => void;
 }) {
   let questionsBefore = 0;
   return (
     <div className="space-y-3 p-4">
-      {mission}
-      <hr className="border-slate-200" />
       <div className="flex items-center justify-between">
         <span className="font-bold">進捗</span>
         <span className="text-sm text-slate-600">
@@ -692,8 +689,14 @@ function ProgressPanel({
           );
         })}
       </ul>
-      <button type="button" onClick={onExit} className="text-sm font-bold text-blue-700">
-        ← レッスン詳細へ戻る
+      {/* 演習をやめて戻るボタン。目立つよう赤地にする */}
+      <button
+        type="button"
+        onClick={onExit}
+        className="flex w-full items-center justify-center gap-2 rounded-xl bg-red-600 py-3 text-sm font-bold text-white active:bg-red-700"
+      >
+        <BackIcon className="size-4" />
+        レッスン詳細へ戻る
       </button>
     </div>
   );
@@ -710,96 +713,3 @@ function Prompt() {
   );
 }
 
-/** 演習画面の左に常に出しておく道具のアイコン列 */
-function ToolsRail({
-  tool,
-  onSelect,
-  onClose,
-}: {
-  tool: Tool | null;
-  onSelect: (tool: Tool) => void;
-  onClose: () => void;
-}) {
-  return (
-    <nav className="flex w-14 shrink-0 flex-col items-center gap-2 border-r border-slate-200 bg-slate-100 pb-2 pt-3">
-      {[
-        { id: 'browser' as const, label: 'ブラウザ', icon: <GlobeIcon className="size-6" /> },
-        { id: 'status' as const, label: '状態', icon: <PulseIcon className="size-6" /> },
-      ].map((item) => (
-        <button
-          key={item.id}
-          type="button"
-          onClick={() => onSelect(item.id)}
-          aria-label={item.label}
-          aria-pressed={tool === item.id}
-          title={item.label}
-          className={`grid size-11 place-items-center rounded-xl ${
-            tool === item.id ? 'bg-blue-100 text-blue-700' : 'text-slate-500'
-          }`}
-        >
-          {item.icon}
-        </button>
-      ))}
-      {/* 閉じるボタンは常に列の一番下に置く */}
-      <button
-        type="button"
-        onClick={onClose}
-        aria-label="道具のアイコン列を閉じる"
-        title="閉じる"
-        className="mt-auto grid size-9 place-items-center rounded-xl text-slate-500 active:bg-slate-200"
-      >
-        <SideChevronIcon direction="left" className="size-5" />
-      </button>
-    </nav>
-  );
-}
-
-function ToolContent({ tool, nginxActive }: { tool: Tool; nginxActive: boolean }) {
-  const [reloadedActive, setReloadedActive] = useState(nginxActive);
-
-  return tool === 'browser' ? (
-      <div className="flex h-full min-w-0 flex-col bg-white">
-        <div className="flex items-center gap-2 border-b border-slate-200 p-2">
-          <span className="min-w-0 flex-1 truncate rounded-lg bg-slate-100 px-3 py-2 font-mono text-xs">
-            http://localhost/
-          </span>
-          <button
-            type="button"
-            aria-label="再読み込み"
-            onClick={() => setReloadedActive(nginxActive)}
-            className="grid size-9 place-items-center rounded-lg border border-slate-300"
-          >
-            <ReloadIcon className="size-5" />
-          </button>
-        </div>
-        <div className="grid flex-1 place-items-center p-4 text-center">
-          {reloadedActive ? (
-            <div>
-              <p className="text-lg font-bold">Welcome to nginx!</p>
-              <p className="mt-1 text-xs text-slate-500">nginxが応答しています。</p>
-            </div>
-          ) : (
-            <div>
-              <p className="font-bold">このサイトにアクセスできません</p>
-              <p className="mt-1 text-xs leading-5 text-slate-500">
-                localhost で接続が拒否されました。
-                <br />
-                Webサーバーが動いていないようです。
-              </p>
-            </div>
-          )}
-        </div>
-      </div>
-    ) : (
-      <div className="space-y-2 p-4 text-sm">
-        <p className="font-bold">サービスの状態</p>
-        <p className="flex items-center justify-between rounded-lg bg-white p-3 font-mono">
-          nginx
-          <span className={nginxActive ? 'text-green-700' : 'text-slate-500'}>
-            {nginxActive ? 'active' : 'inactive'}
-          </span>
-        </p>
-        <p className="text-xs text-slate-400">ログ・ファイル・ネットワークはモックでは未実装です。</p>
-      </div>
-  );
-}
