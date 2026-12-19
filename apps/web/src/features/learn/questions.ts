@@ -1,6 +1,9 @@
 // 演習画面モックの問の定義と、nginxの状態を画面内で再現する簡易シェル。
 // 実際のVMには接続しない。
 
+import { getMockQuestion } from './mockQuestions';
+import type { ShellState } from './mockShell';
+
 export type TokenKind = 'base' | 'command' | 'action' | 'target' | 'option';
 
 export interface Token {
@@ -29,6 +32,8 @@ export interface QuestionDef {
   initialLog: LogLine[];
   initialState: NginxState;
   isSolved: (state: NginxState) => boolean;
+  /** 模擬演習の簡易シェルで解く問。あれば isSolved ではなくこちらで判定する */
+  shell?: { initial: ShellState; isSolved: (state: ShellState) => boolean };
 }
 
 const sudo: Token = { label: 'sudo', kind: 'base' };
@@ -99,7 +104,9 @@ const questionsByLesson: Record<string, Record<number, QuestionDef>> = {
   },
 };
 
-export function getQuestion(lessonId: string, number: number): QuestionDef | undefined {
+/** live が true なら実機演習の問、false なら模擬演習の問（Ubuntu の実際の動きを正とした修正版）を返す */
+export function getQuestion(lessonId: string, number: number, live = false): QuestionDef | undefined {
+  if (!live) return getMockQuestion(lessonId, number);
   return questionsByLesson[lessonId]?.[number];
 }
 

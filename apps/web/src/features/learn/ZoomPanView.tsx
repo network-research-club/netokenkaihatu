@@ -6,8 +6,8 @@ const MAX_SCALE = 4;
 const BUTTON_STEP = 1.4;
 /** 中身を戻すときに、枠の端から空けておく幅（px） */
 const EDGE_GAP = 12;
-/** 下端はボタンの列（高さ36px＋余白）に重ならないよう広めに空ける */
-const BOTTOM_GAP = 52;
+/** 上端はボタンの列（高さ36px＋余白）に重ならないよう広めに空ける */
+const TOP_GAP = 52;
 
 type View = { scale: number; x: number; y: number };
 type Point = { x: number; y: number };
@@ -26,12 +26,12 @@ function zoomAt(view: View, nextScale: number, focus: Point): View {
 }
 
 /** 1つの軸で、中身が枠から外れすぎない移動量の範囲に収める */
-function clampAxis(offset: number, scale: number, start: number, size: number, frame: number, endGap = EDGE_GAP) {
+function clampAxis(offset: number, scale: number, start: number, size: number, frame: number, startGap = EDGE_GAP) {
   const scaledStart = scale * start;
   const scaledEnd = scale * (start + size);
-  if (scale * size <= frame - EDGE_GAP - endGap) {
+  if (scale * size <= frame - startGap - EDGE_GAP) {
     // 枠より小さいときは、中身全体が枠の中に見えるようにする
-    return Math.min(frame - endGap - scaledEnd, Math.max(EDGE_GAP - scaledStart, offset));
+    return Math.min(frame - EDGE_GAP - scaledEnd, Math.max(startGap - scaledStart, offset));
   }
   // 枠より大きいときは、枠の端に空きが出すぎないようにする
   return Math.min(EDGE_GAP - scaledStart, Math.max(frame - EDGE_GAP - scaledEnd, offset));
@@ -87,7 +87,7 @@ export function ZoomPanView({
     return {
       scale: current.scale,
       x: clampAxis(current.x, current.scale, content.offsetLeft, content.offsetWidth, frame.clientWidth),
-      y: clampAxis(current.y, current.scale, content.offsetTop, content.offsetHeight, frame.clientHeight, BOTTOM_GAP),
+      y: clampAxis(current.y, current.scale, content.offsetTop, content.offsetHeight, frame.clientHeight, TOP_GAP),
     };
   }
 
@@ -202,8 +202,8 @@ export function ZoomPanView({
         </div>
       </div>
 
-      {/* 地図の下の空きに横一列で置き、ファイルの枠に重ならないようにする */}
-      <div className="absolute bottom-2 right-3 flex gap-1.5">
+      {/* 地図の上の空きに横一列で置き、ファイルの枠に重ならないようにする */}
+      <div className="absolute right-3 top-2 flex gap-1.5">
         <button
           type="button"
           aria-label="拡大"

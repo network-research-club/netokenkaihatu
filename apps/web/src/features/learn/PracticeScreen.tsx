@@ -15,6 +15,7 @@ import {
 import { CommandBuilder } from './CommandTokens';
 import { totalQuestions, type LessonMock } from './mockData';
 import { NginxMap } from './NginxMap';
+import { runShell, type ShellState } from './mockShell';
 import { runCommand, type LogLine, type NginxState, type QuestionDef, type Token, type TokenKind } from './questions';
 
 const tokenClasses: Record<TokenKind, string> = {
@@ -86,6 +87,8 @@ export function PracticeScreen({
   const [tokens, setTokens] = useState<Token[]>(question.initialTokens);
   const [log, setLog] = useState<LogLine[]>(live ? [] : question.initialLog);
   const [nginx, setNginx] = useState<NginxState>(question.initialState);
+  // 模擬演習の簡易シェル（ls・cd なども動く）。shell が無い問は今までの簡易判定を使う
+  const [shell, setShell] = useState<ShellState | null>(live ? null : (question.shell?.initial ?? null));
   const [showHint, setShowHint] = useState(false);
   const [keyboardMode, setKeyboardMode] = useState(false);
   const [typed, setTyped] = useState('');
@@ -99,9 +102,10 @@ export function PracticeScreen({
   const [pageText, setPageText] = useState('');
   const [previewJobId, setPreviewJobId] = useState('');
   const [observed, setObserved] = useState(session.observed);
-  const currentState = live ? observed.nginx : nginx;
-  const commandQuestion = questionNumber !== 6 && questionNumber !== 11;
-  const solved = completed || (!live && question.isSolved(nginx));
+  const currentState = live ? observed.nginx : shell ? { active: shell.active, enabled: shell.enabled } : nginx;
+  // 実機演習では問6（本文の入力欄）と問11（リンク作成）がボタン操作。模擬演習では問11だけ
+  const commandQuestion = live ? questionNumber !== 6 && questionNumber !== 11 : questionNumber !== 11;
+  const solved = completed || (!live && (shell && question.shell ? question.shell.isSolved(shell) : question.isSolved(nginx)));
   const previewUrl = new URL(window.location.href);
   previewUrl.hash = '';
   previewUrl.search = '';
@@ -206,6 +210,15 @@ export function PracticeScreen({
   function execute(command: string) {
     if (!command.trim() || solved || busy || (live && !vmReady)) return;
     if (live) return void submit(command.trim());
+    if (shell && question.shell) {
+      const result = runShell(command, shell);
+      setLog((current) => (result.clear ? [] : [...current, { text: command.trim(), tone: 'prompt' }, ...result.lines]));
+      setShell(result.next);
+      setTokens(question.initialTokens);
+      setTyped('');
+      if (question.shell.isSolved(result.next)) setClearSheetOpen(true);
+      return;
+    }
     if (questionNumber !== 4 && questionNumber !== 5) {
       if (WEB_PRACTICE_STEPS.some(step => step.question === questionNumber && matchesWebPracticeCommand(step, command))) {
         setLog(old => [...old, { text: command.trim(), tone: 'prompt' },
@@ -248,7 +261,7 @@ export function PracticeScreen({
     }
   }
 
-  const stateText = currentState.active === null || currentState.enabled === null ? '一部未確認' : !currentState.active
+  const stateText = shell && !shell.nginxInstalled ? 'nginx は未インストール' : currentState.active === null || currentState.enabled === null ? '一部未確認' : !currentState.active
     ? 'nginx は停止中'
     : currentState.enabled
       ? 'nginx は起動中・自動起動 有効'
@@ -320,14 +333,8 @@ export function PracticeScreen({
               {question.title}
             </h1>
           </div>
-          <button
-            type="button"
-            aria-label={panel === 'progress' ? '進捗を閉じる' : '進捗を開く'}
-            onClick={() => setPanel(panel === 'progress' ? 'mission' : 'progress')}
-            className="grid size-10 place-items-center text-slate-900"
-          >
-            {panel === 'progress' ? <CloseIcon className="size-6" /> : <MenuIcon className="size-6" />}
-          </button>
+          {/* 進捗を開くボタンは、上の欄の右下の端に置く（左下の「＞」と対になる） */}
+          <span aria-hidden="true" />
         </header>
 
         <div className="flex h-[42%] shrink-0 bg-slate-50">
@@ -354,8 +361,18 @@ export function PracticeScreen({
                 <SideChevronIcon direction="right" className="size-5" />
               </button>
             )}
+            {/* 右下の端の「≡」のつまみ。進捗の欄を開き、開いている間は「✕」で閉じる */}
+            <button
+              type="button"
+              aria-label={panel === 'progress' ? '進捗を閉じる' : '進捗を開く'}
+              aria-expanded={panel === 'progress'}
+              onClick={() => setPanel(panel === 'progress' ? 'mission' : 'progress')}
+              className="absolute bottom-3 right-0 z-10 grid h-10 w-6 place-items-center rounded-l-xl border border-r-0 border-slate-200 bg-white text-slate-700 shadow-md active:bg-slate-100"
+            >
+              {panel === 'progress' ? <CloseIcon className="size-5" /> : <MenuIcon className="size-5" />}
+            </button>
             <div className="h-full overflow-y-auto">
-              {panel === 'mission' && tool !== null && (live ? <p className="p-4 text-sm">実機の確認結果 {stateText}</p> : <ToolContent tool={tool} nginxActive={nginx.active} />)}
+              {panel === 'mission' && tool !== null && (live ? <p className="p-4 text-sm">実機の確認結果 {stateText}</p> : <ToolContent tool={tool} nginxActive={currentState.active === true} />)}
 
             {panel === 'mission' && tool === null &&
               (hasNginxMap ? (
@@ -392,7 +409,7 @@ export function PracticeScreen({
           />
 
           <div ref={terminalRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-3 font-mono text-[13px] leading-6">
-            {!live && <p className="text-slate-400">模擬演習 · VMには接続しません</p>}
+            {!live && <p className="text-slate-400">模擬演習 · VMには接続しません{shell ? ' · ls や cd なども使えます' : ''}</p>}
             {live && <p role="status" className="text-cyan-300">
               実機演習 · {busy || (vmReady ? '演習準備完了' : prepareFailed ? '演習の準備に失敗しました' : '演習を自動で準備しています…')}
             </p>}
@@ -428,7 +445,7 @@ export function PracticeScreen({
             </p>
           </div>
 
-          {questionNumber === 6 && (
+          {live && questionNumber === 6 && (
             <div className="space-y-2 border-t border-slate-800 p-4 text-slate-200">
               <label htmlFor="practice-page-text">index.html の本文</label>
               <textarea id="practice-page-text" rows={3} value={pageText} maxLength={PRACTICE_PAGE_MAX_BYTES}
