@@ -1,7 +1,7 @@
 [Unit]
 Description=Server Assistant Proxmox VM provisioner
-Wants=network-online.target tailscaled.service
-After=network-online.target tailscaled.service pve-cluster.service
+Wants=network-online.target tailscaled.service server-assistant-net.service
+After=network-online.target tailscaled.service pve-cluster.service server-assistant-net.service
 
 [Service]
 Type=simple
@@ -9,7 +9,7 @@ User=root
 Group=root
 WorkingDirectory=/opt/server-assistant
 EnvironmentFile=/etc/server-assistant/provisioner.env
-ExecStart=/usr/bin/node apps/provisioner/dist/index.js
+ExecStart=/opt/node-v22/bin/node apps/provisioner/dist/index.js
 Restart=on-failure
 RestartSec=10
 TimeoutStopSec=30

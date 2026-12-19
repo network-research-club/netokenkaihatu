@@ -178,7 +178,7 @@ function limitedOutput() {
 }
 
 function fingerprint(key: Buffer | string) {
-  return `SHA256:${createHash('sha256').update(key).digest('base64')}`;
+  return `SHA256:${createHash('sha256').update(key).digest('base64').replace(/=+$/, '')}`;
 }
 
 function failedCompletion(startedAt: number, errorCode: string): WorkerCompletionRequest {

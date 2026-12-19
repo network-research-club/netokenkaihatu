@@ -49,7 +49,6 @@ const webOrigins = (process.env.WEB_ORIGIN ?? 'http://localhost:5173,http://loca
 
 app.disable('x-powered-by');
 app.use(cors({ origin: webOrigins, credentials: true }));
-app.use('/api/worker', workerRoutes);
 app.use(express.json({ limit: '16kb' }));
 
 app.get('/api/health', (_request, response) => {
@@ -170,6 +169,10 @@ app.post('/api/provisioner/requests/:requestId/stop-complete', requireProvisione
   await completeVmStopRequest(requestId);
   response.status(204).end();
 });
+
+// Keep the legacy lab worker routes after the SSH test worker routes because
+// both expose /api/worker/jobs/claim with different authentication contracts.
+app.use('/api/worker', workerRoutes);
 
 app.use((_request, response) => {
   response.status(404).json({ error: 'Not found' });

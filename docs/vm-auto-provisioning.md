@@ -56,12 +56,13 @@ PVEプロビジョナー側:
 - `PVE_TEMPLATE_VMID`
 - `PVE_STORAGE`
 - `PVE_VM_ID_MIN` / `PVE_VM_ID_MAX`
-- `PVE_GUEST_IP_POOL`
+- `PVE_GUEST_IP_POOL`（発表用は `10.10.10.20-10.10.10.22` の3アドレスに限定）
 - `PVE_GUEST_GATEWAY` / `PVE_NAMESERVER`
 - `PVE_TAILSCALE_IP`
 - `PVE_TUNNEL_PORT_MIN` / `PVE_TUNNEL_PORT_MAX`
 - `PVE_BOOTSTRAP_PRIVATE_KEY_PATH` / `PVE_BOOTSTRAP_PUBLIC_KEY_PATH`
 - `PVE_WORKER_PUBLIC_KEY_PATH`
+- `PVE_L2_NFT_TABLE` / `PVE_L2_MAC_SET` / `PVE_L2_IP_SET`
 - `PVE_MAX_RUNNING_VMS`
 - `PVE_MIN_AVAILABLE_MEMORY_MIB`
 - `PVE_MIN_STORAGE_FREE_GIB`
@@ -70,6 +71,8 @@ PVEプロビジョナー側:
 
 リポジトリをビルドした成果物を`/opt/server-assistant`へ配置し、秘密値は`/etc/server-assistant/provisioner.env`へ保存します。systemd定義のひな形は`ops/provisioner/server-assistant-provisioner.service`です。
 
+PVE 9 / Debian 13の標準Node.js 20は、このリポジトリの要件（Node.js 22.12以上）を満たしません。PVEの標準パッケージを置き換えず、公式Node.js 22バイナリを`/opt/node-v22`へ分離配置し、サービスは`/opt/node-v22/bin/node`を直接使用します。
+
 サービスを有効化する前に、次を個別に確認します。
 
 - PVE上のNode.jsがリポジトリの要求バージョンを満たす
@@ -77,6 +80,7 @@ PVEプロビジョナー側:
 - `PVE_WORKER_PUBLIC_KEY_PATH`にコマンドワーカーの公開鍵だけがある
 - IPプールがDHCPや固定IPと重複しない
 - トンネルポート範囲が他サービスと重複しない
+- PVE内のL2送信元検証テーブルとMAC/IPセットが存在する
 - `PVE_MIN_STORAGE_FREE_GIB`を満たす
 
 systemdサービスは`qm`、systemd、ゲスト初期設定を実行するためrootで動作します。その代わり、ブラウザ入力をコマンドへ渡さず、VMID・IP・ポートを設定範囲から内部選択し、固定処理以外を実行しない設計です。

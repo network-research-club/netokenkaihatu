@@ -34,6 +34,9 @@ const config = {
   workerPublicKeyPath: absolutePathEnv('PVE_WORKER_PUBLIC_KEY_PATH'),
   credentialRef: requiredEnv('SSH_CREDENTIAL_REF'),
   templateVersion: safeNameEnv('PVE_TEMPLATE_VERSION', 'ubuntu-2404-v1'),
+  l2NftTable: safeNameEnv('PVE_L2_NFT_TABLE', 'sa_vm_l2'),
+  l2MacSet: safeNameEnv('PVE_L2_MAC_SET', 'vm_macs'),
+  l2IpSet: safeNameEnv('PVE_L2_IP_SET', 'vm_ips'),
   maxRunningVms: integerEnv('PVE_MAX_RUNNING_VMS', 2, 1, 20),
   minAvailableMemoryMib: integerEnv('PVE_MIN_AVAILABLE_MEMORY_MIB', 2048, 512, 1_048_576),
   minStorageFreeGib: integerEnv('PVE_MIN_STORAGE_FREE_GIB', 20, 1, 1_048_576),
@@ -115,6 +118,7 @@ async function handleRequest(request: NonNullable<ProvisionerClaimResponse['requ
       '--onboot', '0',
     ], 60_000);
 
+    await ensureVmNetworkAccess(vmid, guestIp);
     await assertResourceBudget();
     await run('/usr/sbin/qm', ['start', String(vmid)], 120_000);
     await waitForBootstrapSsh(guestIp);
@@ -163,6 +167,7 @@ async function handleRequest(request: NonNullable<ProvisionerClaimResponse['requ
 
 async function startExistingVm(vmid: number, guestIp: string) {
   await assertResourceBudget();
+  await ensureVmNetworkAccess(vmid, guestIp);
   await run('/usr/sbin/qm', ['start', String(vmid)], 120_000);
   await waitForBootstrapSsh(guestIp);
   await run('/usr/bin/systemctl', ['enable', '--now', tunnelServiceName(vmid)], 60_000);
@@ -188,6 +193,7 @@ async function preflight() {
     access('/usr/bin/ssh', constants.X_OK),
     access('/usr/bin/ssh-keyscan', constants.X_OK),
     access('/usr/bin/systemctl', constants.X_OK),
+    access('/usr/sbin/nft', constants.X_OK),
     access(config.bootstrapPrivateKeyPath, constants.R_OK),
     access(config.bootstrapPublicKeyPath, constants.R_OK),
     access(config.workerPublicKeyPath, constants.R_OK),
@@ -195,6 +201,34 @@ async function preflight() {
   await mkdir('/etc/server-assistant', { recursive: true, mode: 0o700 });
   const template = await run('/usr/sbin/qm', ['config', String(config.templateVmid)], 30_000);
   if (!/^template:\s*1$/m.test(template.stdout)) throw new Error('PVE_TEMPLATE_VMID is not a template');
+  await Promise.all([
+    run('/usr/sbin/nft', ['list', 'set', 'bridge', config.l2NftTable, config.l2MacSet], 30_000),
+    run('/usr/sbin/nft', ['list', 'set', 'bridge', config.l2NftTable, config.l2IpSet], 30_000),
+  ]);
+}
+
+async function ensureVmNetworkAccess(vmid: number, guestIp: string) {
+  const vmConfig = await run('/usr/sbin/qm', ['config', String(vmid)], 30_000);
+  const guestMac = /^net0:\s*virtio=([0-9a-f]{2}(?::[0-9a-f]{2}){5})(?:,|$)/im.exec(vmConfig.stdout)?.[1];
+  if (!guestMac) throw new ProvisioningError('PVE_VM_MAC_MISSING');
+
+  const tapName = `tap${vmid}i0`;
+  await ensureNftSetElement(config.l2MacSet, `"${tapName}" . ${guestMac.toLowerCase()}`);
+  await ensureNftSetElement(config.l2IpSet, `"${tapName}" . ${guestIp}`);
+}
+
+async function ensureNftSetElement(setName: string, element: string) {
+  const current = await run('/usr/sbin/nft', [
+    'list', 'set', 'bridge', config.l2NftTable, setName,
+  ], 30_000);
+  if (current.stdout.toLowerCase().includes(element.toLowerCase())) return;
+
+  await runWithInput(
+    '/usr/sbin/nft',
+    ['-f', '-'],
+    `add element bridge ${config.l2NftTable} ${setName} { ${element} }\n`,
+    30_000,
+  );
 }
 
 async function assertResourceBudget() {
@@ -213,11 +247,13 @@ async function assertResourceBudget() {
     throw new ProvisioningError('INSUFFICIENT_HOST_MEMORY');
   }
 
-  const storage = await run('/usr/sbin/pvesm', ['status', '--storage', config.storage, '--bytes'], 30_000);
+  // PVE 9's pvesm status reports capacity columns in KiB and does not accept
+  // the --bytes option, so compare the reported available KiB directly.
+  const storage = await run('/usr/sbin/pvesm', ['status', '--storage', config.storage], 30_000);
   const dataLine = storage.stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).at(-1);
   const columns = dataLine?.split(/\s+/) ?? [];
-  const availableBytes = Number(columns[5] ?? 0);
-  if (!availableBytes || availableBytes < config.minStorageFreeGib * 1024 ** 3) {
+  const availableStorageKib = Number(columns[5] ?? 0);
+  if (!availableStorageKib || availableStorageKib < config.minStorageFreeGib * 1024 ** 2) {
     throw new ProvisioningError('INSUFFICIENT_HOST_STORAGE');
   }
 }
@@ -443,6 +479,7 @@ function classifyError(error: unknown) {
   if (message.includes('clone')) return 'PVE_CLONE_FAILED';
   if (message.includes('qm') && message.includes('start')) return 'PVE_START_FAILED';
   if (message.includes('systemctl')) return 'TUNNEL_SERVICE_FAILED';
+  if (message.includes('nft')) return 'PVE_NETWORK_ALLOWLIST_FAILED';
   if (message.includes('ssh')) return 'GUEST_SSH_FAILED';
   return 'PROVISIONING_FAILED';
 }
