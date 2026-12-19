@@ -1,5 +1,6 @@
 import type { NginxObservedState } from '@server-assistant/shared';
 import './NginxMap.css';
+import { ZoomPanView } from './ZoomPanView';
 
 const blue = '#94bfff';
 const cyan = '#65e8ff';
@@ -41,8 +42,17 @@ function Icon({ file, root }: { file: boolean; root: boolean }) {
   );
 }
 
+/** 拡大縮小・移動できるファイルマップ */
+export function NginxMap(state: NginxObservedState) {
+  return (
+    <ZoomPanView label="ファイルマップ。ボタンや2本指で拡大縮小・移動できます" className="nginx-map-frame" gridSize={18}>
+      <NginxMapDrawing {...state} />
+    </ZoomPanView>
+  );
+}
+
 /** Only the serving path changes with nginx. Enabling at boot does not start it. */
-export function NginxMap({ active, enabled }: NginxObservedState) {
+function NginxMapDrawing({ active, enabled }: NginxObservedState) {
   const status = active === null ? '不明' : active ? '起動中' : '停止中';
   const boot = enabled === null ? '不明' : enabled ? '有効' : '無効';
   return (

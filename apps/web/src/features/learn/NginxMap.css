@@ -2,7 +2,10 @@
   display: block;
   width: 100%;
   max-height: clamp(12rem, 36dvh, 18.5rem);
-  border-bottom: 1px solid #23364a;
+}
+
+/* マップの枠全体に敷く方眼。大きさと位置は拡大縮小・移動に合わせて ZoomPanView が決める */
+.nginx-map-frame {
   background-color: #061323;
   background-image: radial-gradient(#1c3952 0.85px, transparent 1px), radial-gradient(ellipse at center, #0a243a, transparent 80%);
   background-size: 18px 18px, 100% 100%;

@@ -12,6 +12,7 @@ import {
   ReloadIcon,
   SideChevronIcon,
 } from './icons';
+import { CommandBuilder } from './CommandTokens';
 import { totalQuestions, type LessonMock } from './mockData';
 import { NginxMap } from './NginxMap';
 import { runCommand, type LogLine, type NginxState, type QuestionDef, type Token, type TokenKind } from './questions';
@@ -316,7 +317,7 @@ export function PracticeScreen({
 
             {panel === 'mission' && tool === null &&
               (hasNginxMap ? (
-                <div className="grid h-full place-items-center bg-[#061323]">
+                <div className="h-full bg-[#061323]">
                   <NginxMap {...currentState} />
                 </div>
               ) : (
@@ -398,35 +399,17 @@ export function PracticeScreen({
             </form>
           ) : (
             <>
-              <div className="flex min-h-14 flex-wrap items-center gap-2 border-t border-slate-800 bg-[#111b33] px-4 py-2.5 font-mono text-sm text-slate-400">
-                $
-                {tokens.map((token, index) => (
-                  <span key={index} className={`rounded-md px-2.5 py-1.5 text-white ${tokenClasses[token.kind]}`}>
-                    {token.label}
-                  </span>
-                ))}
-                {Array.from({ length: Math.max(1, 4 - tokens.length) }, (_, index) => (
-                  <span key={`slot-${index}`} className="h-8 w-12 rounded-md border border-dashed border-slate-600" />
-                ))}
-              </div>
-              <div className="flex flex-wrap gap-2 px-4 py-3">
-                {[...question.initialTokens, ...question.palette]
-                  .filter(token => !live || !['stop', 'restart', 'apache2'].includes(token.label))
+              <CommandBuilder
+                tokens={tokens}
+                palette={[...question.initialTokens, ...question.palette]
+                  .filter((token) => !live || !['stop', 'restart', 'apache2'].includes(token.label))
                   .filter(
                     (token) =>
                       !question.initialTokens.includes(token) || !tokens.some((used) => used.label === token.label),
-                  )
-                  .map((token) => (
-                    <button
-                      key={token.label}
-                      type="button"
-                      onClick={() => setTokens((current) => [...current, token])}
-                      className={`rounded-lg px-3 py-2 font-mono text-sm text-white active:scale-95 ${tokenClasses[token.kind]}`}
-                    >
-                      {token.label}
-                    </button>
-                  ))}
-              </div>
+                  )}
+                onChange={setTokens}
+                classFor={(token) => tokenClasses[token.kind]}
+              />
             </>
           )}
 
