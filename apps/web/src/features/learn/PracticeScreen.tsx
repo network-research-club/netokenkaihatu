@@ -46,6 +46,7 @@ export type AfterClear = 'next' | 'detail';
 export function PracticeScreen({
   live,
   session,
+  onVmReady,
   lesson,
   questionNumber,
   question,
@@ -55,6 +56,7 @@ export function PracticeScreen({
 }: {
   live: boolean;
   session: PracticeSession;
+  onVmReady: () => void;
   lesson: LessonMock;
   questionNumber: number;
   question: QuestionDef;
@@ -110,15 +112,16 @@ export function PracticeScreen({
 
   async function prepareVm() {
     if (busy) return;
-    setBusy('VMを準備しています');
+    setBusy('演習を準備しています');
     try {
       const report = await session.prepare(questionNumber, setBusy);
+      onVmReady();
       setVmReady(true);
       setObserved(report.result?.observedState?.nginx ?? { active: null, enabled: null });
       setLog(old => [...old,
         ...(report.result?.stdout ? [{ text: report.result.stdout, tone: 'output' as const }] : []),
         ...(report.result?.stderr ? [{ text: report.result.stderr, tone: 'muted' as const }] : []),
-        { text: '実機VMの準備が完了しました', tone: 'success' },
+        { text: '実機VMで演習を始められます', tone: 'success' },
       ]);
     } catch (error) {
       setLog(old => [...old, { text: error instanceof Error ? error.message : 'VM準備を確認できません', tone: 'error' }]);
@@ -374,10 +377,10 @@ export function PracticeScreen({
 
           <div ref={terminalRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-3 font-mono text-[13px] leading-6">
             {!live && <p className="text-slate-400">模擬演習 · VMには接続しません</p>}
-            {live && <p role="status" className="text-cyan-300">実機演習 · {busy || (vmReady ? 'VM接続準備完了' : 'VMを準備してから実行できます')}</p>}
+            {live && <p role="status" className="text-cyan-300">実機演習 · {busy || (vmReady ? '演習準備完了' : '演習を準備するとコマンドを実行できます')}</p>}
             {live && !vmReady && <button type="button" disabled={Boolean(busy)} onClick={() => void prepareVm()}
               className="my-2 rounded-lg bg-cyan-700 px-4 py-2 font-sans font-bold text-white disabled:opacity-50">
-              {busy ? 'VM準備中…' : 'VMを準備する'}
+              {busy ? '演習準備中…' : '演習を準備する'}
             </button>}
             {log.map((line, index) => (
               <p

@@ -13,6 +13,9 @@ type LessonsView =
   | { screen: 'detail'; lessonId: string }
   | { screen: 'practice'; lessonId: string; number: number };
 
+const vmStarting = { message: 'VMを確保しています。初回は数分かかることがあります。', canRetry: false };
+const vmConnected = { message: '演習VMを確保しました。', canRetry: false };
+
 export function LearnApp({ live, accountLabel, onSignOut }: { live: boolean; accountLabel: string; onSignOut: () => Promise<void> | void }) {
   const [tab, setTab] = useState<Tab>('lessons');
   const [view, setView] = useState<LessonsView>({ screen: 'list' });
@@ -22,25 +25,43 @@ export function LearnApp({ live, accountLabel, onSignOut }: { live: boolean; acc
   const [completed, setCompleted] = useState(() => new Set<string>());
   const [accountAction, setAccountAction] = useState('');
   const [accountMessage, setAccountMessage] = useState('');
+  const [vmStatus, setVmStatus] = useState(vmStarting);
+  const [vmAttempt, setVmAttempt] = useState(0);
 
-  async function releaseVm(signOut: boolean) {
+  useEffect(() => {
+    if (!live) return;
+    let current = true;
+    void practiceSession.connect().then(() => {
+      if (current) setVmStatus(vmConnected);
+    }).catch(error => {
+      if (current) {
+        setVmStatus({ message: error instanceof Error ? error.message : 'VMを確保できませんでした', canRetry: true });
+      }
+    });
+    return () => { current = false; };
+  }, [live, practiceSession, vmAttempt]);
+
+  async function signOut() {
     if (accountAction) return;
-    setAccountAction(signOut ? 'ログアウト中…' : 'VM返却中…');
+    setAccountAction('ログアウト中…');
     setAccountMessage('');
+    let released = false;
     try {
       if (live) {
-        await practiceSession.end();
+        await practiceSession.end(() => setAccountAction('VMの起動が終わり次第、返却してログアウトします…'));
+        released = true;
+      }
+      await onSignOut();
+    } catch (error) {
+      if (released) {
+        setVmStatus(vmStarting);
         setPracticeSession(new PracticeSession());
       }
-      if (signOut) await onSignOut();
-      else setAccountMessage('VMの返却を受け付けました。次の演習で再確保できます。');
-    } catch (error) {
       setAccountMessage(error instanceof Error ? error.message : '処理に失敗しました。時間をおいて再試行してください。');
     } finally {
       setAccountAction('');
     }
   }
-
 
   function applyProgress(keys: Set<string>) {
     setCompleted(keys);
@@ -72,6 +93,7 @@ export function LearnApp({ live, accountLabel, onSignOut }: { live: boolean; acc
         <PracticeScreen
           live={live && currentLesson.id === 'web-server'}
           session={practiceSession}
+          onVmReady={() => setVmStatus(vmConnected)}
           // 問が変わったら画面の状態（ログ・入力中のコマンド）を作り直す
           key={`${currentLesson.id}-${practiceNumber}`}
           lesson={currentLesson}
@@ -108,6 +130,24 @@ export function LearnApp({ live, accountLabel, onSignOut }: { live: boolean; acc
 
   return (
     <Frame>
+      {live && (
+        <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-2 text-xs text-slate-600">
+          <p role="status">{vmStatus.message}</p>
+          {vmStatus.canRetry && (
+            <button
+              type="button"
+              disabled={Boolean(accountAction)}
+              onClick={() => {
+                setVmStatus(vmStarting);
+                setVmAttempt(attempt => attempt + 1);
+              }}
+              className="shrink-0 rounded border border-slate-300 px-2 py-1 disabled:opacity-50"
+            >
+              再試行
+            </button>
+          )}
+        </div>
+      )}
       <div className="flex min-h-0 flex-1 flex-col">
         {tab === 'lessons' &&
           (view.screen === 'detail' && currentLesson ? (
@@ -134,21 +174,11 @@ export function LearnApp({ live, accountLabel, onSignOut }: { live: boolean; acc
             <button
               type="button"
               disabled={Boolean(accountAction)}
-              onClick={() => void releaseVm(true)}
+              onClick={() => void signOut()}
               className="mt-4 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm"
             >
               ログアウト
             </button>
-            {live && (
-              <button
-                type="button"
-                disabled={Boolean(accountAction)}
-                onClick={() => void releaseVm(false)}
-                className="mt-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm disabled:opacity-50"
-              >
-                VMを返却する
-              </button>
-            )}
             {(accountAction || accountMessage) && (
               <p role="status" className="mt-3 text-sm text-slate-600">{accountAction || accountMessage}</p>
             )}

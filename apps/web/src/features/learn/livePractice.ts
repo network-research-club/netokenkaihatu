@@ -6,11 +6,17 @@ const errors: Record<string, string> = {
   HOST_CAPACITY_REACHED: '同時利用数の上限です。しばらく待ってください',
   SESSION_ALREADY_OPEN: '別の演習か簡易テストを先に終了してください',
   SESSION_HAS_RUNNING_JOB: 'コマンドの実行完了を待ってから終了してください',
-  SESSION_PROVISIONING: 'VMの起動完了を待ってから終了してください',
+  SESSION_PROVISIONING: 'VMの起動完了を待ってから終了します',
   PREPARATION_REQUIRED: '先にVMを準備してください',
   PRACTICE_VM_NOT_ENABLED: '実機演習のサーバー設定がまだ完了していません',
   INVALID_PAGE_TEXT: 'ページ本文を200バイト以内で入力してください',
 };
+
+class PracticeApiError extends Error {
+  constructor(readonly code: string) {
+    super(errors[code] || code || '通信に失敗しました');
+  }
+}
 
 export async function api<T>(path: string, signal: AbortSignal, body?: object): Promise<T> {
   const token = (await supabase?.auth.getSession())?.data.session?.access_token;
@@ -22,7 +28,7 @@ export async function api<T>(path: string, signal: AbortSignal, body?: object): 
     signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
   });
   const data = await response.json();
-  if (!response.ok) throw new Error(errors[data.error] || data.error || '通信に失敗しました');
+  if (!response.ok) throw new PracticeApiError(data.error);
   return data;
 }
 
@@ -44,6 +50,8 @@ export class PracticeSession {
   private id = '';
   ready = false;
   observed: NginxObservedState = { active: null, enabled: null };
+  private connecting?: Promise<void>;
+  private reserving?: Promise<void>;
   private preparing?: Promise<Report>;
   private pending?: { key: string; requestId: string; jobId?: string };
   private controller = new AbortController();
@@ -57,25 +65,54 @@ export class PracticeSession {
     return this.preparing;
   }
 
-  private async prepareVm(question: number, notify: (message: string) => void) {
+  connect(): Promise<void> {
+    this.connecting ??= this.connectVm().finally(() => {
+      this.connecting = undefined;
+    });
+    return this.connecting;
+  }
+
+  private async reserveVm() {
     const { signal } = this.controller;
     const config = await api<{ enabled: boolean; courseReady?: boolean }>('/practice/config', signal);
     if (!config.enabled) throw new Error(errors.PRACTICE_VM_NOT_ENABLED);
     if (!config.courseReady) throw new Error('全11問用のDBマイグレーションが未適用です');
+    const { session } = await api<SessionResponse>('/sessions', signal, { lessonId: 'intro-web-server' });
+    this.id = session.id;
+  }
+
+  private async connectVm() {
     if (!this.id) {
-      notify('VMを割り当てています');
-      const { session } = await api<SessionResponse>('/sessions', signal, { lessonId: 'intro-web-server' });
-      this.id = session.id;
+      this.reserving = this.reserveVm();
+      try {
+        await this.reserving;
+      } finally {
+        this.reserving = undefined;
+      }
     }
-    notify('VMを起動しています（初回作成には数分かかります）');
+
+    const status = await this.waitForVm(this.id);
+    if (status !== 'active') {
+      this.id = '';
+      throw new Error('VMを起動できませんでした。もう一度お試しください');
+    }
+  }
+
+  private async waitForVm(id: string) {
+    const { signal } = this.controller;
     const deadline = Date.now() + 15 * 60_000;
     for (;;) {
-      const { session } = await api<SessionResponse>('/sessions/' + this.id, signal);
-      if (session.status === 'active') break;
-      if (session.status !== 'starting') throw new Error('VMの準備に失敗しました。演習を終了してください');
-      if (Date.now() >= deadline) throw new Error('VMは準備中です。準備ボタンから状態を再確認できます');
+      const { session } = await api<SessionResponse>('/sessions/' + id, signal);
+      if (session.status !== 'starting') return session.status;
+      if (Date.now() >= deadline) throw new Error('VMは起動中です。時間をおいて再試行してください');
       await wait();
     }
+  }
+
+  private async prepareVm(question: number, notify: (message: string) => void) {
+    notify('VMの起動を確認しています（初回作成には数分かかります）');
+    await this.connect();
+    const { signal } = this.controller;
     notify('演習環境を準備しています');
     const { job } = await api<{ job: CommandJob }>('/sessions/' + this.id + '/prepare', signal, { question });
     const report = await this.poll(job.id, 6 * 60_000);
@@ -89,7 +126,7 @@ export class PracticeSession {
   }
 
   async run(question: number, input: string, notify: (message: string) => void, pageText?: string) {
-    if (!this.ready) throw new Error('先に「VMを準備する」を押してください');
+    if (!this.ready) throw new Error('先に「演習を準備する」を押してください');
     const step = WEB_PRACTICE_STEPS.find(candidate => candidate.question === question && matchesWebPracticeCommand(candidate, input));
     if (!step) throw new Error('この問のミッションにあるコマンドを入力してください');
     const key = JSON.stringify([step.id, step.command, pageText]);
@@ -126,12 +163,22 @@ export class PracticeSession {
     return result?.observedState?.previewOpened === true;
   }
 
-  async end() {
-    if (!this.id) {
-      const { session } = await api<{ session: LearningSession | null }>('/sessions/current', new AbortController().signal);
-      if (session) this.id = session.id;
+  async end(onProvisioning: () => void) {
+    // A failed response can still mean the server reserved a VM. Check before signing out.
+    await this.reserving?.catch(() => undefined);
+    const { signal } = this.controller;
+    const id = this.id || (await api<{ session: LearningSession | null }>('/sessions/current', signal)).session?.id;
+    if (id) {
+      const path = '/sessions/' + id + '/end';
+      try {
+        await api(path, signal, {});
+      } catch (error) {
+        if (!(error instanceof PracticeApiError) || error.code !== 'SESSION_PROVISIONING') throw error;
+        onProvisioning();
+        await this.waitForVm(id);
+        await api(path, signal, {});
+      }
     }
-    if (this.id) await api('/sessions/' + this.id + '/end', new AbortController().signal, {});
     this.controller.abort();
   }
 }
