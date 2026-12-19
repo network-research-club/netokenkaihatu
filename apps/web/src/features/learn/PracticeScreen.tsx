@@ -94,7 +94,6 @@ export function PracticeScreen({
   const [completed, setCompleted] = useState(false);
   const [pageText, setPageText] = useState('');
   const [previewJobId, setPreviewJobId] = useState('');
-  const closing = useRef(false);
   const [observed, setObserved] = useState<NginxObservedState>(session.observed);
   const currentState = live ? observed : nginx;
   const commandQuestion = questionNumber !== 6 && questionNumber !== 11;
@@ -110,7 +109,7 @@ export function PracticeScreen({
   }
 
   async function prepareVm() {
-    if (busy || closing.current) return;
+    if (busy) return;
     setBusy('VMを準備しています');
     try {
       const report = await session.prepare(questionNumber, setBusy);
@@ -126,27 +125,13 @@ export function PracticeScreen({
     } finally { setBusy(''); }
   }
 
-  async function leave(next: () => void) {
+  function leave(next: () => void) {
     setDragX(0);
-    if (live && busy && !busy.startsWith('返却できません')) {
-      setLog(old => [...old, { text: '割り当て完了後にもう一度終了してください', tone: 'muted' }]);
+    if (live && busy) {
+      setLog(old => [...old, { text: '処理が完了してから戻ってください', tone: 'muted' }]);
       return;
     }
-    if (live) {
-      if (closing.current) return;
-      closing.current = true;
-      try {
-        setBusy('VMを返却しています');
-        await session.end();
-      } catch (error) {
-        closing.current = false;
-        setBusy('返却できませんでした。もう一度終了してください');
-        setLog(old => [...old, { text: error instanceof Error ? error.message : 'VM返却を確認できません', tone: 'error' }]);
-        setClearSheetOpen(false);
-        setPanel('progress');
-        return;
-      }
-    }
+    // Screen navigation does not release the signed-in learner's VM.
     next();
   }
 
@@ -174,7 +159,7 @@ export function PracticeScreen({
     } catch (error) {
       setLog(old => [...old, { text: error instanceof Error ? error.message : '結果未確認', tone: 'error' }]);
     } finally {
-      if (!closing.current) setBusy('');
+      setBusy('');
     }
   }
 
@@ -200,7 +185,7 @@ export function PracticeScreen({
   }, [log]);
 
   function execute(command: string) {
-    if (!command.trim() || solved || busy || closing.current || (live && !vmReady)) return;
+    if (!command.trim() || solved || busy || (live && !vmReady)) return;
     if (live) return void submit(command.trim());
     if (questionNumber !== 4 && questionNumber !== 5) {
       if (WEB_PRACTICE_STEPS.some(step => step.question === questionNumber && matchesWebPracticeCommand(step, command))) {
@@ -516,7 +501,7 @@ export function PracticeScreen({
             questionNumber={questionNumber}
             isLastQuestion={isLastQuestion}
             hasNextQuestion={hasNextQuestion}
-            onNext={() => { if (!busy && !closing.current) onSolved('next'); }}
+            onNext={() => { if (!busy) onSolved('next'); }}
             onDetail={() => void leave(() => onSolved('detail'))}
             onClose={() => setClearSheetOpen(false)}
           />
