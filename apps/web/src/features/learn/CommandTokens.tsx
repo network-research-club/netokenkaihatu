@@ -5,6 +5,10 @@ import type { Token } from './questions';
 const DRAG_THRESHOLD = 6;
 /** 組み立て欄の外側でも、この幅（px）までは欄の中とみなす */
 const DROP_MARGIN = 16;
+/** この時間（ミリ秒）動かさずに押し続けたら長押しとみなし、簡単解説を出す */
+const LONG_PRESS = 450;
+
+type Hint = { label: string; text: string; x: number; y: number };
 
 type DragSource = { from: 'palette'; token: Token } | { from: 'row'; token: Token; index: number };
 
@@ -34,12 +38,40 @@ export function CommandBuilder({
   palette,
   onChange,
   classFor,
+  hintFor,
 }: {
   tokens: Token[];
   palette: Token[];
   onChange: (tokens: Token[]) => void;
   classFor: (token: Token) => string;
+  /** ブロックをホバー（マウス）または長押し（指）したときに出す簡単解説 */
+  hintFor?: (token: Token) => string | undefined;
 }) {
+  const [hint, setHint] = useState<Hint | null>(null);
+  const longPressTimer = useRef<number | undefined>(undefined);
+  // 長押しで解説を出したあとは、指を離しても追加・取り外しをしない
+  const longPressed = useRef(false);
+
+  function showHint(element: HTMLElement, token: Token) {
+    const text = hintFor?.(token);
+    if (!text) return;
+    const rect = element.getBoundingClientRect();
+    setHint({ label: token.label, text, x: rect.left + rect.width / 2, y: rect.top });
+  }
+
+  function hideHint() {
+    window.clearTimeout(longPressTimer.current);
+    setHint(null);
+  }
+
+  const hoverProps = (token: Token) => ({
+    onPointerEnter: (event: ReactPointerEvent<HTMLElement>) => {
+      if (event.pointerType === 'mouse' && !dragRef.current?.moved) showHint(event.currentTarget, token);
+    },
+    onPointerLeave: (event: ReactPointerEvent<HTMLElement>) => {
+      if (event.pointerType === 'mouse') hideHint();
+    },
+  });
   const rowRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragRef = useRef<Drag | null>(null);
@@ -58,6 +90,16 @@ export function CommandBuilder({
 
   function startDrag(event: ReactPointerEvent<HTMLElement>, source: DragSource) {
     if (event.button !== 0 || dragRef.current) return;
+    longPressed.current = false;
+    if (event.pointerType !== 'mouse') {
+      const element = event.currentTarget;
+      window.clearTimeout(longPressTimer.current);
+      longPressTimer.current = window.setTimeout(() => {
+        if (dragRef.current?.moved) return;
+        longPressed.current = true;
+        showHint(element, source.token);
+      }, LONG_PRESS);
+    }
     updateDrag({
       source,
       pointerId: event.pointerId,
@@ -80,6 +122,8 @@ export function CommandBuilder({
       if (!current || event.pointerId !== pointerId) return;
       const moved =
         current.moved || Math.hypot(event.clientX - current.startX, event.clientY - current.startY) >= DRAG_THRESHOLD;
+      // 動かし始めたら長押しではない。出ていた解説も消してドラッグにする
+      if (moved && !current.moved) hideHint();
       updateDrag({ ...current, x: event.clientX, y: event.clientY, moved });
     }
 
@@ -87,7 +131,16 @@ export function CommandBuilder({
       const current = dragRef.current;
       if (!current || event.pointerId !== pointerId) return;
       updateDrag(null);
-      if (!current.moved) return; // タップは click に任せる
+      if (!current.moved) {
+        window.clearTimeout(longPressTimer.current);
+        if (longPressed.current) {
+          // 長押しだった：解説を消すだけで、追加・取り外しはしない
+          setHint(null);
+          suppressClick.current = true;
+          window.setTimeout(() => (suppressClick.current = false), 0);
+        }
+        return; // タップは click に任せる
+      }
       suppressClick.current = true;
       window.setTimeout(() => (suppressClick.current = false), 0);
 
@@ -102,7 +155,10 @@ export function CommandBuilder({
     }
 
     function handleCancel(event: PointerEvent) {
-      if (event.pointerId === pointerId) updateDrag(null);
+      if (event.pointerId !== pointerId) return;
+      updateDrag(null);
+      window.clearTimeout(longPressTimer.current);
+      setHint(null);
     }
 
     window.addEventListener('pointermove', handleMove);
@@ -144,6 +200,8 @@ export function CommandBuilder({
               aria-label={`${token.label} を外す`}
               // ドラッグしていないときは shown と tokens が同じなので、index がそのまま元の番号になる
               onPointerDown={(event) => startDrag(event, { from: 'row', token, index })}
+              {...hoverProps(token)}
+              onContextMenu={(event) => event.preventDefault()}
               // 動かさずに離したら（タップ）、そのブロックを外す
               onClick={() => {
                 if (suppressClick.current) return;
@@ -167,6 +225,8 @@ export function CommandBuilder({
             key={token.label}
             type="button"
             onPointerDown={(event) => startDrag(event, { from: 'palette', token })}
+            {...hoverProps(token)}
+            onContextMenu={(event) => event.preventDefault()}
             onClick={() => {
               if (suppressClick.current) return;
               onChange([...tokens, token]);
@@ -177,6 +237,20 @@ export function CommandBuilder({
           </button>
         ))}
       </div>
+
+      {hint && !dragging && (
+        // ブロックの上に出す簡単解説。画面の端からはみ出さないよう、横位置を内側に寄せる
+        <span
+          role="tooltip"
+          className="pointer-events-none fixed left-0 top-0 z-50 w-max max-w-60 rounded-xl bg-white px-3 py-2 text-left text-xs leading-5 text-slate-700 shadow-xl ring-1 ring-slate-200"
+          style={{
+            transform: `translate(${Math.min(Math.max(hint.x, 128), window.innerWidth - 128)}px, ${hint.y - 8}px) translate(-50%, -100%)`,
+          }}
+        >
+          <span className="mb-0.5 block font-mono text-[13px] font-bold text-slate-900">{hint.label}</span>
+          {hint.text}
+        </span>
+      )}
 
       {dragging && (
         // 指に付いてくるボタン。欄の外で離すと外れるときは赤くする

@@ -353,3 +353,37 @@ export const dictionary: DictionaryEntry[] = [
     usedIn: ['ログイン画面の切り替え'],
   },
 ];
+
+/** 辞書の見出しにない、コマンドに続けて書く言葉（サブコマンド・引数）の簡単解説 */
+const wordHints: Record<string, string> = {
+  update: 'パッケージの一覧を最新にする（apt update）',
+  upgrade: '入っているパッケージを新しくする（apt upgrade）',
+  install: 'パッケージをインストールする（apt install）',
+  remove: 'パッケージを削除する（apt remove）',
+  start: 'サービスを今すぐ起動する（systemctl start）',
+  stop: 'サービスを今すぐ止める（systemctl stop）',
+  restart: 'サービスを止めてから起動し直す（systemctl restart）',
+  reload: 'サービスを止めずに設定を読み直す（systemctl reload）',
+  enable: '次にサーバーを起動したとき、自動で立ち上がるようにする（systemctl enable）',
+  disable: '自動起動を切る（systemctl disable）',
+  status: 'サービスの状態をまとめて表示する（systemctl status）',
+  'is-active': '今動いているかを表示する（active / inactive）',
+  'is-enabled': '自動起動かを表示する（enabled / disabled）',
+  apache2: 'nginx とは別の Webサーバーのソフト。このサーバーには入っていない',
+  '-I': 'curl：中身ではなくヘッダーだけを表示する。hostname：IP アドレスだけを表示する',
+  '-s': 'curl：進み具合などの表示を出さない',
+  a: 'ip a：ネットワークの口ごとに IP アドレスを表示する（address の略）',
+  'example.com': '説明用に予約されている、インターネット上のドメイン名',
+  'apt-get': 'apt と同じく、パッケージを入れたり更新したりする',
+  '/var/www/html/index.html': 'nginx がトップページとして返すファイル',
+  '/var/www/html/': 'nginx の公開フォルダ。ここに置いたファイルがブラウザから見られる',
+};
+
+/** コマンドのブロックを長押し・ホバーしたときに出す簡単解説 */
+export function tokenHint(label: string): string | undefined {
+  const entry = dictionary.find((item) => item.name === label);
+  if (entry) return entry.summary;
+  if (wordHints[label]) return wordHints[label];
+  if (/^['"].*['"]$/.test(label)) return '引用符で囲んだ文字。空白があっても1つのまとまりとして扱われる';
+  return undefined;
+}

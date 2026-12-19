@@ -1,13 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { CloseIcon } from './icons';
 import { dictionary, dictionaryCategories, type DictionaryCategory, type DictionaryEntry } from './commandDictionary';
 
 type Filter = 'all' | DictionaryCategory;
 
-/** コマンド辞書。検索と分類で絞り込み、押すと使い方の例が開く */
+/** コマンド辞書。2列のカードで一覧し、押すとポップアップで詳しく見せる */
 export function DictionaryScreen() {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
-  const [openName, setOpenName] = useState<string | null>(null);
+  const [openEntry, setOpenEntry] = useState<DictionaryEntry | null>(null);
 
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const rows = dictionary.filter(
@@ -17,7 +18,7 @@ export function DictionaryScreen() {
   );
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="relative flex min-h-0 flex-1 flex-col">
       <header className="px-5 pb-3 pt-5">
         <p className="text-xs text-slate-500">server assistant</p>
         <h1 className="text-[26px] font-extrabold leading-tight">コマンド辞書</h1>
@@ -62,14 +63,18 @@ export function DictionaryScreen() {
       <div className="flex-1 overflow-y-auto px-4 pb-4">
         <p className="mx-1 mb-2 text-xs text-slate-500">{rows.length}件</p>
         {rows.length > 0 ? (
-          <ul className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+          <ul className="grid grid-cols-2 gap-2.5">
             {rows.map((entry) => (
-              <EntryRow
-                key={entry.name}
-                entry={entry}
-                open={openName === entry.name}
-                onToggle={() => setOpenName((current) => (current === entry.name ? null : entry.name))}
-              />
+              <li key={entry.name}>
+                <button
+                  type="button"
+                  onClick={() => setOpenEntry(entry)}
+                  className="flex h-full w-full flex-col items-start gap-2 rounded-2xl border border-slate-200 bg-white p-3 text-left active:bg-slate-50"
+                >
+                  <CommandName name={entry.name} />
+                  <span className="line-clamp-3 text-[13px] leading-5 text-slate-700">{entry.summary}</span>
+                </button>
+              </li>
             ))}
           </ul>
         ) : (
@@ -78,54 +83,64 @@ export function DictionaryScreen() {
           </p>
         )}
       </div>
+
+      {openEntry && <EntryPopup entry={openEntry} onClose={() => setOpenEntry(null)} />}
     </div>
   );
 }
 
-function EntryRow({ entry, open, onToggle }: { entry: DictionaryEntry; open: boolean; onToggle: () => void }) {
-  const category = dictionaryCategories.find((item) => item.id === entry.category)?.label;
+function CommandName({ name, large = false }: { name: string; large?: boolean }) {
   return (
-    <li className="border-b border-slate-100 last:border-b-0">
-      <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-start gap-3 px-4 py-3 text-left">
-        <span className="mt-0.5 shrink-0 rounded-md bg-[#0b1220] px-2 py-1 font-mono text-[13px] font-bold text-green-300">
-          {entry.name}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-sm leading-6 text-slate-800">{entry.summary}</span>
-          {!open && <span className="mt-0.5 block text-[11px] text-slate-400">{category}</span>}
-        </span>
-        <span aria-hidden="true" className={`mt-1 text-slate-400 transition-transform ${open ? 'rotate-90' : ''}`}>
-          ›
-        </span>
-      </button>
+    <span
+      className={`max-w-full break-all rounded-md bg-[#0b1220] font-mono font-bold text-green-300 ${
+        large ? 'px-2.5 py-1 text-lg' : 'px-2 py-0.5 text-[13px]'
+      }`}
+    >
+      {name}
+    </span>
+  );
+}
 
-      {open && (
-        <div className="space-y-3 px-4 pb-4">
-          {entry.reading && <p className="text-xs text-slate-500">読み方：{entry.reading}</p>}
-          <ul className="space-y-1.5 rounded-xl bg-[#0b1220] p-3">
-            {entry.examples.map((example) => (
-              <li key={example.command}>
-                <p className="break-all font-mono text-[13px] text-slate-100">
-                  <span className="text-green-400">$ </span>
-                  {example.command}
-                </p>
-                <p className="mt-0.5 text-xs leading-5 text-slate-400">{example.meaning}</p>
-              </li>
-            ))}
-          </ul>
-          {entry.note && (
-            <p className="rounded-xl bg-amber-50 px-3 py-2 text-[13px] leading-6 text-amber-900">{entry.note}</p>
-          )}
-          <p className="flex flex-wrap gap-1.5">
-            {entry.usedIn.map((place) => (
-              <span key={place} className="rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-800">
-                {place}
-              </span>
-            ))}
-          </p>
+/** カードを押したときの詳しい説明。コマンド名・簡単解説・読み方・例・説明の順に出す */
+function EntryPopup({ entry, onClose }: { entry: DictionaryEntry; onClose: () => void }) {
+  useEffect(() => {
+    function handleKey(event: KeyboardEvent) {
+      if (event.key === 'Escape') onClose();
+    }
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [onClose]);
+
+  return (
+    <div className="absolute inset-0 z-40 flex items-center justify-center bg-slate-900/50 p-5" role="dialog" aria-modal="true" aria-label={entry.name}>
+      <button type="button" aria-label="閉じる" className="absolute inset-0 cursor-default" onClick={onClose} />
+      <div className="relative max-h-full w-full overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl">
+        <div className="flex items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <CommandName name={entry.name} large />
+          </div>
+          <button type="button" onClick={onClose} aria-label="閉じる" className="-mr-1 -mt-1 grid size-9 place-items-center rounded-full text-slate-500 active:bg-slate-100">
+            <CloseIcon className="size-5" />
+          </button>
         </div>
-      )}
-    </li>
+        <p className="mt-3 text-[15px] font-bold leading-7 text-slate-900">{entry.summary}</p>
+        {entry.reading && <p className="mt-1 text-xs text-slate-500">読み方：{entry.reading}</p>}
+
+        <ul className="mt-4 space-y-2 rounded-xl bg-[#0b1220] p-3">
+          {entry.examples.map((example) => (
+            <li key={example.command}>
+              <p className="break-all font-mono text-[13px] text-slate-100">
+                <span className="text-green-400">$ </span>
+                {example.command}
+              </p>
+              <p className="mt-0.5 text-xs leading-5 text-slate-400">{example.meaning}</p>
+            </li>
+          ))}
+        </ul>
+
+        {entry.note && <p className="mt-4 text-sm leading-7 text-slate-700">{entry.note}</p>}
+      </div>
+    </div>
   );
 }
 
