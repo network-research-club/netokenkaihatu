@@ -5,8 +5,11 @@ import type { Token } from './questions';
 const DRAG_THRESHOLD = 6;
 /** 組み立て欄の外側でも、この幅（px）までは欄の中とみなす */
 const DROP_MARGIN = 16;
-/** この時間（ミリ秒）動かさずに押し続けたら長押しとみなし、簡単解説を出す */
-const LONG_PRESS = 450;
+/**
+ * この時間（ミリ秒）動かさずに押し続けたら長押しとみなし、簡単解説を出す。
+ * 3秒は、ドラッグしようとして少し止まっただけで出ないようにするための目安（根拠のある値ではない）
+ */
+const LONG_PRESS = 3000;
 
 type Hint = { label: string; text: string; x: number; y: number };
 
