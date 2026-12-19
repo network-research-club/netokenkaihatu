@@ -3,7 +3,6 @@ import { db } from '../lib/admin.js';
 import { Router, type Response } from 'express';
 import { requireAuth, type AuthenticatedRequest } from '../middleware/require-auth.js';
 import { getAllowedStep, getLesson } from './lessons.js';
-import { assertSshTestUserAllowed } from '../ssh-test-access.js';
 
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 type SessionRow = {
@@ -89,7 +88,6 @@ export const learnerRoutes = Router();
 
 learnerRoutes.get('/practice/config', requireAuth, async (request: AuthenticatedRequest, response) => {
   if (!request.authenticatedUser) return fail(response, 401, 'AUTHENTICATION_REQUIRED');
-  assertSshTestUserAllowed(request.authenticatedUser.id);
   if (!db || process.env.LEARNER_VM_ENABLED !== 'true') return response.json({ enabled: false });
   const { data, error } = await db.rpc('web_practice_course_version');
   if (error && error.code !== 'PGRST202') return databaseError(response, error);
@@ -117,7 +115,6 @@ learnerRoutes.post('/sessions', requireAuth, async (request: AuthenticatedReques
     return fail(response, 400, 'UNKNOWN_LESSON');
   }
   const auto = process.env.LEARNER_VM_ENABLED === 'true';
-  if (auto) assertSshTestUserAllowed(userId);
   const hostName = process.env.VM_PROVISION_LAB_HOST_NAME?.trim();
   if (auto && !hostName) return fail(response, 503, 'PROVISIONING_NOT_CONFIGURED');
   const { data, error } = await db.rpc(auto ? 'start_practice_session' : 'start_learning_session', auto
@@ -131,7 +128,6 @@ learnerRoutes.post('/sessions/:id/prepare', requireAuth, async (request: Authent
   const userId = request.authenticatedUser?.id;
   if (!userId) return fail(response, 401, 'AUTHENTICATION_REQUIRED');
   if (!db || process.env.LEARNER_VM_ENABLED !== 'true') return fail(response, 503, 'PRACTICE_VM_NOT_ENABLED');
-  assertSshTestUserAllowed(userId);
   const id = request.params.id;
   if (typeof id !== 'string' || !uuid.test(id)) return fail(response, 400, 'INVALID_SESSION_ID');
   const question: unknown = request.body?.question;
@@ -200,7 +196,6 @@ learnerRoutes.post('/sessions/:id/jobs', requireAuth, async (request: Authentica
     || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(pageText) || Buffer.byteLength(pageText) > PRACTICE_PAGE_MAX_BYTES)) {
     return fail(response, 400, 'INVALID_PAGE_TEXT');
   }
-  if (auto) assertSshTestUserAllowed(userId);
   const { data, error } = await db.rpc(auto ? 'enqueue_practice_command' : 'enqueue_lesson_command', {
     p_user_id: userId, p_session_id: id,
     p_step_id: step.id, p_action_id: step.actionId, p_request_id: requestId,
@@ -216,7 +211,6 @@ learnerRoutes.get('/practice/preview/:id', requireAuth, async (request: Authenti
   const userId = request.authenticatedUser?.id;
   if (!userId) return fail(response, 401, 'AUTHENTICATION_REQUIRED');
   if (!db) return fail(response, 503, 'DATABASE_NOT_CONFIGURED');
-  assertSshTestUserAllowed(userId);
   const id = request.params.id;
   if (typeof id !== 'string' || !uuid.test(id)) return fail(response, 400, 'INVALID_JOB_ID');
   const { data, error } = await db.from('command_jobs')
@@ -233,7 +227,6 @@ learnerRoutes.post('/practice/preview/:id/confirm', requireAuth, async (request:
   const userId = request.authenticatedUser?.id;
   if (!userId) return fail(response, 401, 'AUTHENTICATION_REQUIRED');
   if (!db) return fail(response, 503, 'DATABASE_NOT_CONFIGURED');
-  assertSshTestUserAllowed(userId);
   const id = request.params.id;
   if (typeof id !== 'string' || !uuid.test(id)) return fail(response, 400, 'INVALID_JOB_ID');
   const { error } = await db.rpc('confirm_web_practice_preview', { p_user_id: userId, p_job_id: id });
@@ -297,7 +290,6 @@ learnerRoutes.post('/sessions/:id/end', requireAuth, async (request: Authenticat
   const id = request.params.id;
   if (typeof id !== 'string' || !uuid.test(id)) return fail(response, 400, 'INVALID_SESSION_ID');
   const auto = process.env.LEARNER_VM_ENABLED === 'true';
-  if (auto) assertSshTestUserAllowed(userId);
   const { error } = await db.rpc(auto ? 'end_practice_session' : 'end_learning_session', { p_user: userId, p_session: id });
   if (error) return databaseError(response, error);
   return response.json({ accepted: true });
