@@ -194,7 +194,7 @@ export interface WorkerCompletionRequest {
   outputTruncated: boolean;
   durationMs: number;
   errorCode?: string;
-  observedState?: { nginx: { active: boolean | null; enabled: boolean | null } };
+  observedState?: import('./worker.js').PracticeObservedState;
 }
 
 export interface ProvisionerClaimResponse {
