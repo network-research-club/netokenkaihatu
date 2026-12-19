@@ -93,6 +93,8 @@ export function PracticeScreen({
   const terminalRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState('');
   const [vmReady, setVmReady] = useState(session.ready);
+  const [prepareAttempt, setPrepareAttempt] = useState(0);
+  const [prepareFailed, setPrepareFailed] = useState(false);
   const [completed, setCompleted] = useState(false);
   const [pageText, setPageText] = useState('');
   const [previewJobId, setPreviewJobId] = useState('');
@@ -110,23 +112,37 @@ export function PracticeScreen({
     setClearSheetOpen(true);
   }
 
-  async function prepareVm() {
-    if (busy) return;
-    setBusy('演習を準備しています');
-    try {
-      const report = await session.prepare(questionNumber, setBusy);
-      onVmReady();
-      setVmReady(true);
-      setObserved(report.result?.observedState?.nginx ?? { active: null, enabled: null });
-      setLog(old => [...old,
-        ...(report.result?.stdout ? [{ text: report.result.stdout, tone: 'output' as const }] : []),
-        ...(report.result?.stderr ? [{ text: report.result.stderr, tone: 'muted' as const }] : []),
-        { text: '実機VMで演習を始められます', tone: 'success' },
-      ]);
-    } catch (error) {
-      setLog(old => [...old, { text: error instanceof Error ? error.message : 'VM準備を確認できません', tone: 'error' }]);
-    } finally { setBusy(''); }
-  }
+  useEffect(() => {
+    if (!live || vmReady) return;
+    let current = true;
+    setBusy('演習を自動で準備しています…');
+
+    async function prepareQuestion() {
+      try {
+        const report = await session.prepare(questionNumber, message => {
+          if (current) setBusy(message);
+        });
+        if (!current) return;
+        setVmReady(true);
+        setObserved(report.result?.observedState?.nginx ?? { active: null, enabled: null });
+        setLog(old => [...old,
+          ...(report.result?.stdout ? [{ text: report.result.stdout, tone: 'output' as const }] : []),
+          ...(report.result?.stderr ? [{ text: report.result.stderr, tone: 'muted' as const }] : []),
+          { text: '実機VMで演習を始められます', tone: 'success' },
+        ]);
+        onVmReady();
+      } catch (error) {
+        if (!current) return;
+        setPrepareFailed(true);
+        setLog(old => [...old, { text: error instanceof Error ? error.message : '演習の準備を確認できません', tone: 'error' }]);
+      } finally {
+        if (current) setBusy('');
+      }
+    }
+
+    void prepareQuestion();
+    return () => { current = false; };
+  }, [live, vmReady, session, questionNumber, prepareAttempt, onVmReady]);
 
   function leave(next: () => void) {
     setDragX(0);
@@ -377,11 +393,17 @@ export function PracticeScreen({
 
           <div ref={terminalRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-3 font-mono text-[13px] leading-6">
             {!live && <p className="text-slate-400">模擬演習 · VMには接続しません</p>}
-            {live && <p role="status" className="text-cyan-300">実機演習 · {busy || (vmReady ? '演習準備完了' : '演習を準備するとコマンドを実行できます')}</p>}
-            {live && !vmReady && <button type="button" disabled={Boolean(busy)} onClick={() => void prepareVm()}
-              className="my-2 rounded-lg bg-cyan-700 px-4 py-2 font-sans font-bold text-white disabled:opacity-50">
-              {busy ? '演習準備中…' : '演習を準備する'}
-            </button>}
+            {live && <p role="status" className="text-cyan-300">
+              実機演習 · {busy || (vmReady ? '演習準備完了' : prepareFailed ? '演習の準備に失敗しました' : '演習を自動で準備しています…')}
+            </p>}
+            {live && prepareFailed && !vmReady && (
+              <button type="button" onClick={() => {
+                setPrepareFailed(false);
+                setPrepareAttempt(attempt => attempt + 1);
+              }} className="my-2 rounded-lg bg-cyan-700 px-4 py-2 font-sans font-bold text-white">
+                演習の準備を再試行
+              </button>
+            )}
             {log.map((line, index) => (
               <p
                 key={index}

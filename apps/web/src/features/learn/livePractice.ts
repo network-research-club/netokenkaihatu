@@ -126,7 +126,7 @@ export class PracticeSession {
   }
 
   async run(question: number, input: string, notify: (message: string) => void, pageText?: string) {
-    if (!this.ready) throw new Error('先に「演習を準備する」を押してください');
+    if (!this.ready) throw new Error('演習の準備が完了してからコマンドを実行してください');
     const step = WEB_PRACTICE_STEPS.find(candidate => candidate.question === question && matchesWebPracticeCommand(candidate, input));
     if (!step) throw new Error('この問のミッションにあるコマンドを入力してください');
     const key = JSON.stringify([step.id, step.command, pageText]);

@@ -1,5 +1,5 @@
 import { api, completedQuestions, PracticeSession, type CourseProgress } from './livePractice';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { BookIcon, ListIcon, UserIcon } from './icons';
 import { LessonDetailScreen } from './LessonDetailScreen';
 import { LessonListScreen } from './LessonListScreen';
@@ -27,6 +27,7 @@ export function LearnApp({ live, accountLabel, onSignOut }: { live: boolean; acc
   const [accountMessage, setAccountMessage] = useState('');
   const [vmStatus, setVmStatus] = useState(vmStarting);
   const [vmAttempt, setVmAttempt] = useState(0);
+  const showVmConnected = useCallback(() => setVmStatus(vmConnected), []);
 
   useEffect(() => {
     if (!live) return;
@@ -93,7 +94,7 @@ export function LearnApp({ live, accountLabel, onSignOut }: { live: boolean; acc
         <PracticeScreen
           live={live && currentLesson.id === 'web-server'}
           session={practiceSession}
-          onVmReady={() => setVmStatus(vmConnected)}
+          onVmReady={showVmConnected}
           // 問が変わったら画面の状態（ログ・入力中のコマンド）を作り直す
           key={`${currentLesson.id}-${practiceNumber}`}
           lesson={currentLesson}
