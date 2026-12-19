@@ -1,4 +1,4 @@
-import { PRACTICE_PAGE_MAX_BYTES, WEB_PRACTICE_STEPS, type CommandJob, type LearningSession } from '@server-assistant/shared';
+import { PRACTICE_PAGE_MAX_BYTES, WEB_PRACTICE_STEPS, matchesWebPracticeCommand, type CommandJob, type LearningSession } from '@server-assistant/shared';
 import { db } from '../lib/admin.js';
 import { Router, type Response } from 'express';
 import { requireAuth, type AuthenticatedRequest } from '../middleware/require-auth.js';
@@ -187,7 +187,7 @@ learnerRoutes.post('/sessions/:id/jobs', requireAuth, async (request: Authentica
   const submittedInput = input.trim();
   const auto = process.env.LEARNER_VM_ENABLED === 'true';
   const step = auto && session.lesson_id === 'intro-web-server'
-    ? WEB_PRACTICE_STEPS.find(candidate => candidate.id === stepId && candidate.command === submittedInput)
+    ? WEB_PRACTICE_STEPS.find(candidate => candidate.id === stepId && matchesWebPracticeCommand(candidate, input))
     : getAllowedStep(session.lesson_id, stepId, submittedInput);
   if (!step || (!auto && !['nginx.start', 'nginx.enable', 'nginx.enable-now'].includes(step.actionId))) {
     return fail(response, 400, 'COMMAND_NOT_ALLOWED');
