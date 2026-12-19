@@ -32,6 +32,30 @@ export interface QuestionInfo {
   command: string;
 }
 
+/** 実機演習（ログイン時）の「Webサーバー構築」の構成。実機側（判定・ワーカー・DB）はこの11問で作られている */
+export const liveWebServerOutline: Pick<LessonMock, 'milestones' | 'questions'> = {
+  milestones: [
+    { title: 'nginxをインストール', questionCount: 3 },
+    { title: '起動して自動起動にする', questionCount: 2 },
+    { title: '自作の index.html を置く', questionCount: 2 },
+    { title: 'サーバー内で開いて確認', questionCount: 2 },
+    { title: 'スマホのブラウザで開く', questionCount: 2 },
+  ],
+  questions: [
+    { title: 'aptを更新しよう', command: 'sudo apt update' },
+    { title: 'nginxをインストールしよう', command: 'sudo apt install -y nginx' },
+    { title: 'バージョンを確認しよう', command: 'nginx -v' },
+    { title: 'nginxを起動しよう', command: 'sudo systemctl enable --now nginx' },
+    { title: '自動起動を確かめよう', command: 'systemctl is-enabled nginx' },
+    { title: 'index.htmlを作ろう', command: 'nano index.html' },
+    { title: '公開フォルダに置こう', command: 'sudo cp index.html /var/www/html/' },
+    { title: 'curlで確認しよう', command: 'curl localhost' },
+    { title: 'ステータスコードを読もう', command: 'curl -I localhost' },
+    { title: 'IPアドレスを調べよう', command: 'ip a' },
+    { title: 'スマホで開こう', command: '# http://<IPアドレス>/ をスマホで開く' },
+  ],
+};
+
 export const lessons: LessonMock[] = [
   {
     id: 'web-server',
@@ -41,25 +65,26 @@ export const lessons: LessonMock[] = [
     theme: 'blue',
     minutes: 30,
     recommended: true,
-    solvedCount: 3,
+    solvedCount: 0,
+    // 模擬演習の構成（Ubuntu の実際の動きを正とした修正版）。実機演習は下の liveWebServerOutline を使う
     milestones: [
-      { title: 'nginxをインストール', questionCount: 3 },
-      { title: '起動して自動起動にする', questionCount: 2 },
-      { title: '自作の index.html を置く', questionCount: 2 },
+      { title: 'インストールして状態を見る', questionCount: 3 },
+      { title: '止める・起動する・確かめる', questionCount: 3 },
+      { title: '自作のページを置く', questionCount: 1 },
       { title: 'サーバー内で開いて確認', questionCount: 2 },
       { title: 'スマホのブラウザで開く', questionCount: 2 },
     ],
     questions: [
       { title: 'aptを更新しよう', command: 'sudo apt update' },
       { title: 'nginxをインストールしよう', command: 'sudo apt install -y nginx' },
-      { title: 'バージョンを確認しよう', command: 'nginx -v' },
-      { title: 'nginxを起動しよう', command: 'sudo systemctl enable --now nginx' },
-      { title: '自動起動を確かめよう', command: 'systemctl is-enabled nginx' },
-      { title: 'index.htmlを作ろう', command: 'nano index.html' },
-      { title: '公開フォルダに置こう', command: 'sudo cp index.html /var/www/html/' },
+      { title: 'nginxの状態を見よう', command: 'systemctl status nginx' },
+      { title: '練習のために止めよう', command: 'sudo systemctl disable --now nginx' },
+      { title: '起動して自動起動にしよう', command: 'sudo systemctl enable --now nginx' },
+      { title: '動作と自動起動を確かめよう', command: 'systemctl is-active nginx / is-enabled nginx' },
+      { title: '自作のページを置こう', command: "echo '<h1>…</h1>' | sudo tee /var/www/html/index.html" },
       { title: 'curlで確認しよう', command: 'curl localhost' },
       { title: 'ステータスコードを読もう', command: 'curl -I localhost' },
-      { title: 'IPアドレスを調べよう', command: 'ip a' },
+      { title: 'IPアドレスを調べよう', command: 'hostname -I' },
       { title: 'スマホで開こう', command: '# http://<IPアドレス>/ をスマホで開く' },
     ],
   },

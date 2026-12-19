@@ -138,14 +138,21 @@ export function CommandBuilder({
         {shown.map((token, index) => (
           <span key={index} className="contents">
             {markerAt === index && marker}
-            <span
+            <button
+              type="button"
               data-token-index={index}
+              aria-label={`${token.label} を外す`}
               // ドラッグしていないときは shown と tokens が同じなので、index がそのまま元の番号になる
               onPointerDown={(event) => startDrag(event, { from: 'row', token, index })}
-              className={`cursor-grab touch-none select-none rounded-md px-2.5 py-1.5 text-white ${classFor(token)}`}
+              // 動かさずに離したら（タップ）、そのブロックを外す
+              onClick={() => {
+                if (suppressClick.current) return;
+                onChange(tokens.filter((_, i) => i !== index));
+              }}
+              className={`cursor-grab touch-none select-none rounded-md px-2.5 py-1.5 text-white active:scale-95 ${classFor(token)}`}
             >
               {token.label}
-            </span>
+            </button>
           </span>
         ))}
         {markerAt === shown.length && marker}

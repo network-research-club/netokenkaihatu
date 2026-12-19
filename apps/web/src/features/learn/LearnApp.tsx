@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { BookIcon, ListIcon, UserIcon } from './icons';
 import { LessonDetailScreen } from './LessonDetailScreen';
 import { LessonListScreen } from './LessonListScreen';
-import { lessons as initialLessons } from './mockData';
+import { lessons as initialLessons, liveWebServerOutline } from './mockData';
 import { PracticeScreen } from './PracticeScreen';
 import { getQuestion } from './questions';
 
@@ -20,7 +20,8 @@ export function LearnApp({ live, accountLabel, onSignOut }: { live: boolean; acc
   const [tab, setTab] = useState<Tab>('lessons');
   const [view, setView] = useState<LessonsView>({ screen: 'list' });
   const [lessons, setLessons] = useState(() => live
-    ? initialLessons.map(lesson => ({ ...lesson, solvedCount: 0 })) : initialLessons);
+    ? initialLessons.map(lesson => ({ ...lesson, solvedCount: 0, ...(lesson.id === 'web-server' ? liveWebServerOutline : {}) }))
+    : initialLessons);
   const [practiceSession, setPracticeSession] = useState(() => new PracticeSession());
   const [completed, setCompleted] = useState(() => new Set<string>());
   const [accountAction, setAccountAction] = useState('');
@@ -86,7 +87,7 @@ export function LearnApp({ live, accountLabel, onSignOut }: { live: boolean; acc
   const currentLesson = view.screen !== 'list' ? lessons.find((lesson) => lesson.id === view.lessonId) : undefined;
 
   const practiceNumber = view.screen === 'practice' ? view.number : 0;
-  const practiceQuestion = currentLesson ? getQuestion(currentLesson.id, practiceNumber) : undefined;
+  const practiceQuestion = currentLesson ? getQuestion(currentLesson.id, practiceNumber, live) : undefined;
 
   if (view.screen === 'practice' && currentLesson && practiceQuestion) {
     return (
@@ -100,7 +101,7 @@ export function LearnApp({ live, accountLabel, onSignOut }: { live: boolean; acc
           lesson={currentLesson}
           questionNumber={practiceNumber}
           question={practiceQuestion}
-          hasNextQuestion={Boolean(getQuestion(currentLesson.id, practiceNumber + 1))}
+          hasNextQuestion={Boolean(getQuestion(currentLesson.id, practiceNumber + 1, live))}
           onExit={() => {
             setView({ screen: 'detail', lessonId: currentLesson.id });
           }}
