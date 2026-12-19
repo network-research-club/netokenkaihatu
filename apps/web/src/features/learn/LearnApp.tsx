@@ -13,13 +13,34 @@ type LessonsView =
   | { screen: 'detail'; lessonId: string }
   | { screen: 'practice'; lessonId: string; number: number };
 
-export function LearnApp({ live, accountLabel, onSignOut }: { live: boolean; accountLabel: string; onSignOut: () => void }) {
+export function LearnApp({ live, accountLabel, onSignOut }: { live: boolean; accountLabel: string; onSignOut: () => Promise<void> | void }) {
   const [tab, setTab] = useState<Tab>('lessons');
   const [view, setView] = useState<LessonsView>({ screen: 'list' });
   const [lessons, setLessons] = useState(() => live
     ? initialLessons.map(lesson => ({ ...lesson, solvedCount: 0 })) : initialLessons);
   const [practiceSession, setPracticeSession] = useState(() => new PracticeSession());
   const [completed, setCompleted] = useState(() => new Set<string>());
+  const [accountAction, setAccountAction] = useState('');
+  const [accountMessage, setAccountMessage] = useState('');
+
+  async function releaseVm(signOut: boolean) {
+    if (accountAction) return;
+    setAccountAction(signOut ? 'ログアウト中…' : 'VM返却中…');
+    setAccountMessage('');
+    try {
+      if (live) {
+        await practiceSession.end();
+        setPracticeSession(new PracticeSession());
+      }
+      if (signOut) await onSignOut();
+      else setAccountMessage('VMの返却を受け付けました。次の演習で再確保できます。');
+    } catch (error) {
+      setAccountMessage(error instanceof Error ? error.message : '処理に失敗しました。時間をおいて再試行してください。');
+    } finally {
+      setAccountAction('');
+    }
+  }
+
 
   function applyProgress(keys: Set<string>) {
     setCompleted(keys);
@@ -58,7 +79,6 @@ export function LearnApp({ live, accountLabel, onSignOut }: { live: boolean; acc
           question={practiceQuestion}
           hasNextQuestion={Boolean(getQuestion(currentLesson.id, practiceNumber + 1))}
           onExit={() => {
-            setPracticeSession(new PracticeSession());
             setView({ screen: 'detail', lessonId: currentLesson.id });
           }}
           onSolved={(after) => {
@@ -75,7 +95,6 @@ export function LearnApp({ live, accountLabel, onSignOut }: { live: boolean; acc
               );
               setJustCleared({ lessonId: currentLesson.id, number: practiceNumber });
             }
-            if (after === 'detail') setPracticeSession(new PracticeSession());
             setView(
               after === 'next'
                 ? { screen: 'practice', lessonId: currentLesson.id, number: practiceNumber + 1 }
@@ -114,11 +133,25 @@ export function LearnApp({ live, accountLabel, onSignOut }: { live: boolean; acc
           <Placeholder title="プロフィール" text={accountLabel}>
             <button
               type="button"
-              onClick={onSignOut}
+              disabled={Boolean(accountAction)}
+              onClick={() => void releaseVm(true)}
               className="mt-4 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm"
             >
               ログアウト
             </button>
+            {live && (
+              <button
+                type="button"
+                disabled={Boolean(accountAction)}
+                onClick={() => void releaseVm(false)}
+                className="mt-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm disabled:opacity-50"
+              >
+                VMを返却する
+              </button>
+            )}
+            {(accountAction || accountMessage) && (
+              <p role="status" className="mt-3 text-sm text-slate-600">{accountAction || accountMessage}</p>
+            )}
             <button
               type="button"
               onClick={() => setLessons(initialLessons)}
@@ -141,6 +174,7 @@ export function LearnApp({ live, accountLabel, onSignOut }: { live: boolean; acc
             type="button"
             aria-label={item.label}
             aria-current={tab === item.id ? 'page' : undefined}
+            disabled={Boolean(accountAction)}
             onClick={() => {
               if (item.id === 'lessons' && tab === 'lessons') setView({ screen: 'list' });
               setTab(item.id);
