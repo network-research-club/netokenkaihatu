@@ -12,6 +12,8 @@ const row = { id, user_id: me, lesson_id: lesson, status: 'starting',
   started_at: '2026-12-17T00:00:00Z', last_activity_at: '2026-12-17T00:00:00Z' };
 const job = { id: jobId, user_id: me, lesson_id: lesson, step_id: 'start-nginx',
   action_id: 'nginx.start', created_at: row.started_at, timeout_at: '2999-01-01T00:00:00Z', status: 'queued' };
+const mapObservation = { nginx: { active: true, enabled: false },
+  files: { nginxConfig: true, draftPage: null, publishedPage: false } };
 let noCapacity = false;
 let submissions = 0;
 let fail = null;
@@ -43,6 +45,10 @@ const mock = createServer(async (req, res) => {
         assert.equal(body.p_result.outputTruncated, true);
         assert.equal(body.p_result.observedState.nginx.enabled, null);
         return json(null);
+      case '/rest/v1/rpc/complete_practice_command_job':
+        assert.equal(body.p_job_id, jobId);
+        assert.deepEqual(body.p_observed_state, mapObservation);
+        return json(null);
       case '/rest/v1/rpc/start_learning_session':
         assert.deepEqual(body, { p_user_id: me, p_lesson_id: lesson });
         return noCapacity ? json({ code: 'P0001', message: 'NO_VM_AVAILABLE' }, 400) : json(row);
@@ -56,7 +62,17 @@ const mock = createServer(async (req, res) => {
           p_submitted_input: 'sudo systemctl start nginx', p_request_id: requestId });
         return json(job);
       case '/rest/v1/command_jobs':
+        if (url.searchParams.get('select') === 'lesson_id') {
+          assert.equal(url.searchParams.get('id'), 'eq.' + jobId);
+          return json({ lesson_id: lesson });
+        }
         assert.equal(url.searchParams.get('user_id'), 'eq.' + me);
+        if (url.searchParams.get('select') === 'command_results!inner(observed_state)') {
+          assert.equal(url.searchParams.get('learning_session_id'), 'eq.' + id);
+          assert.equal(url.searchParams.get('order'), 'completed_at.desc');
+          assert.equal(url.searchParams.get('limit'), '1');
+          return json([{ command_results: { observed_state: mapObservation } }]);
+        }
         if (url.searchParams.get('id') !== 'eq.' + jobId) return json([]);
         return json([{ ...job, status: 'succeeded', command_results: {
           exit_code: 0, stdout: 'ok', stderr: '', output_truncated: false, duration_ms: 10,
@@ -79,6 +95,7 @@ process.env.SUPABASE_SECRET_KEY = 'test-secret';
 process.env.SUPABASE_PUBLISHABLE_KEY = 'test-publishable';
 process.env.WORKER_TOKEN = 'test-worker';
 process.env.WORKER_ID = 'mvp';
+process.env.SSH_WORKER_TOKEN = 'test-ssh-worker';
 const { app } = await import('../apps/api/dist/app.js');
 const api = app.listen(0, '127.0.0.1');
 await once(api, 'listening');
@@ -101,6 +118,8 @@ try {
   assert.equal((await call('/sessions', 409, { lessonId: lesson })).error, 'NO_VM_AVAILABLE');
   await call('/sessions/' + id, 200);
   await call('/sessions/' + jobId, 404);
+  assert.deepEqual((await call('/sessions/' + id + '?include=map', 200)).observedState, mapObservation);
+  await call('/sessions/' + jobId + '?include=map', 404);
   const path = '/sessions/' + id + '/jobs';
   const body = { stepId: 'start-nginx', input: 'sudo systemctl start nginx', requestId };
   for (const input of ['sudo reboot', body.input + ' && whoami', body.input + '\nwhoami']) {
@@ -128,6 +147,14 @@ try {
     observedState: { nginx: { active: true, enabled: null } } };
   await post('jobs/' + jobId + '/result', { ...report, exitCode: 2 }, 400);
   await post('jobs/' + jobId + '/result', report, 200);
+  async function completePractice(observedState) {
+    return fetch('http://127.0.0.1:' + api.address().port + '/api/worker/jobs/' + jobId + '/complete', {
+      method: 'POST', headers: { 'x-worker-token': 'test-ssh-worker', 'content-type': 'application/json' },
+      body: JSON.stringify({ ...report, stdout: '', observedState }),
+    });
+  }
+  assert.equal((await completePractice(mapObservation)).status, 204);
+  assert.equal((await completePractice({ ...mapObservation, files: { ...mapObservation.files, draftPage: 'yes' } })).status, 400);
   assert.equal(fail, null);
   console.log('Learner API HTTP smoke checks passed');
 } finally {

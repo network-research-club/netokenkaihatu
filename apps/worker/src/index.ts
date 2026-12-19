@@ -32,6 +32,20 @@ const saveDraft = 'umask 077; temp=$(mktemp "$HOME/.server-assistant-page.XXXXXX
   + "trap 'rm -f -- \"$temp\"' EXIT && cat > \"$temp\" && mv -fT -- \"$temp\" " + draftPath;
 const requirePublishedPage = "grep -qFx '<!-- server-assistant-lesson -->' /var/www/html/index.html";
 const curl = "curl --noproxy '*' --fail --silent --show-error --max-time 5";
+const observePractice = [
+  'printf "%s\\n" "$(systemctl is-active nginx 2>/dev/null)"',
+  'printf "%s\\n" "$(systemctl is-enabled nginx 2>/dev/null)"',
+  'if test -f /etc/nginx/nginx.conf; then echo present; else echo absent; fi',
+  'if test -f ' + draftPath + '; then echo present; else echo absent; fi',
+  'if test -f /var/www/html/index.html; then ' + requirePublishedPage
+    + '; case $? in 0) echo present;; 1) echo absent;; *) echo unknown;; esac; else echo absent; fi',
+].join('\n');
+
+function filePresence(value: string | undefined): boolean | null {
+  if (value === 'present') return true;
+  if (value === 'absent') return false;
+  return null;
+}
 
 const commandByAction: Partial<Record<SshWorkerActionId, string>> = {
   'nginx.lesson-prepare': 'sudo -n /usr/local/sbin/server-assistant-nginx-lesson prepare',
@@ -142,13 +156,17 @@ async function executeJob(job: NonNullable<WorkerClaimResponse['job']>): Promise
       // Observe separately from stdout/stderr, so command output is never used as a fabricated status.
       observedState = { nginx: { active: null, enabled: null } };
       try {
-        const observed = await runSshCommand(sshConfig,
-          'systemctl is-active nginx; systemctl is-enabled nginx', commandTimeout);
+        const observed = await runSshCommand(sshConfig, observePractice, commandTimeout);
         if (!observed.timedOut && !observed.outputTruncated) {
-          const [active, enabled] = observed.stdout.trim().split(/\r?\n/);
+          const [active, enabled, nginxConfig, draftPage, publishedPage] = observed.stdout.split(/\r?\n/);
           observedState.nginx = {
             active: active === 'active' ? true : ['inactive', 'failed'].includes(active ?? '') ? false : null,
             enabled: enabled === 'enabled' ? true : enabled === 'disabled' ? false : null,
+          };
+          observedState.files = {
+            nginxConfig: filePresence(nginxConfig),
+            draftPage: filePresence(draftPage),
+            publishedPage: filePresence(publishedPage),
           };
         }
       } catch { /* Preserve the command outcome; an unavailable observation remains unknown. */ }

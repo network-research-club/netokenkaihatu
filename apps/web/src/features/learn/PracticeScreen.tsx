@@ -1,5 +1,5 @@
-import { PRACTICE_PAGE_MAX_BYTES, WEB_PRACTICE_STEPS, matchesWebPracticeCommand, type NginxObservedState } from '@server-assistant/shared';
-import { PracticeSession } from './livePractice';
+import { PRACTICE_PAGE_MAX_BYTES, WEB_PRACTICE_STEPS, matchesWebPracticeCommand } from '@server-assistant/shared';
+import { PracticeSession, unobservedPracticeState } from './livePractice';
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from 'react';
 import {
   BackIcon,
@@ -101,8 +101,8 @@ export function PracticeScreen({
   const [completed, setCompleted] = useState(false);
   const [pageText, setPageText] = useState('');
   const [previewJobId, setPreviewJobId] = useState('');
-  const [observed, setObserved] = useState<NginxObservedState>(session.observed);
-  const currentState = live ? observed : shell ? { active: shell.active, enabled: shell.enabled } : nginx;
+  const [observed, setObserved] = useState(session.observed);
+  const currentState = live ? observed.nginx : shell ? { active: shell.active, enabled: shell.enabled } : nginx;
   // 実機演習では問6（本文の入力欄）と問11（リンク作成）がボタン操作。模擬演習では問11だけ
   const commandQuestion = live ? questionNumber !== 6 && questionNumber !== 11 : questionNumber !== 11;
   const solved = completed || (!live && (shell && question.shell ? question.shell.isSolved(shell) : question.isSolved(nginx)));
@@ -128,7 +128,7 @@ export function PracticeScreen({
         });
         if (!current) return;
         setVmReady(true);
-        setObserved(report.result?.observedState?.nginx ?? { active: null, enabled: null });
+        setObserved(session.observed);
         setLog(old => [...old,
           ...(report.result?.stdout ? [{ text: report.result.stdout, tone: 'output' as const }] : []),
           ...(report.result?.stderr ? [{ text: report.result.stderr, tone: 'muted' as const }] : []),
@@ -160,12 +160,12 @@ export function PracticeScreen({
 
   async function submit(input: string, text?: string) {
     setBusy('送信中');
-    setObserved({ active: null, enabled: null });
+    setObserved(unobservedPracticeState);
     setLog(old => [...old, { text: input, tone: 'prompt' }]);
     try {
       const { job, result } = await session.run(questionNumber, input, setBusy, text);
-      const state = result?.observedState?.nginx ?? { active: null, enabled: null };
-      setObserved(job.status === 'succeeded' ? state : { active: null, enabled: null });
+      const state = session.observed.nginx;
+      setObserved(session.observed);
       const lines: LogLine[] = [];
       if (result?.stdout) lines.push({ text: result.stdout, tone: 'output' });
       if (result?.stderr) lines.push({ text: result.stderr, tone: 'error' });
@@ -377,7 +377,7 @@ export function PracticeScreen({
             {panel === 'mission' && tool === null &&
               (hasNginxMap ? (
                 <div className="h-full bg-[#061323]">
-                  <NginxMap {...currentState} />
+                  <NginxMap {...currentState} live={live} files={live ? observed.files : undefined} />
                 </div>
               ) : (
                 <div className="p-4">{missionCard}</div>
