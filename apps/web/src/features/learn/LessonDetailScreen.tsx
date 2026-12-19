@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BackIcon, CheckIcon, ChevronIcon, FlagIcon } from './icons';
 import { questionTitle, totalQuestions, type LessonMock } from './mockData';
 import { PlayButton } from './PlayButton';
@@ -8,6 +8,10 @@ import { getQuestion } from './questions';
  * レッスン詳細。上はクリアした問のコマンド履歴（ターミナル風）、下のシートにステップと問を並べる。
  * 開始は「次は 問N」の右の大きな▶。問の行の小さな▶からは、その問を直接始められる。
  */
+/** 上のターミナルに見せる行数。入力待ちの「$」を含めて3行（クリア済みの問は最新の2つ、それより前はスクロール） */
+const TERMINAL_ROWS = 3;
+const HISTORY_ROWS = TERMINAL_ROWS - 1;
+
 export function LessonDetailScreen({
   lesson,
   justCleared,
@@ -40,6 +44,12 @@ export function LessonDetailScreen({
   const [openIndex, setOpenIndex] = useState(currentIndex);
 
   const history = lesson.questions.slice(0, solved);
+  // 履歴は最新の3行ぶんの高さに固定し、それより前はスクロールで見る。開いたときは最新の行を見せる
+  const historyRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = historyRef.current;
+    if (box) box.scrollTop = box.scrollHeight;
+  }, [solved]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-[#0b1220]">
@@ -59,25 +69,44 @@ export function LessonDetailScreen({
           ゴール：{lesson.goal}
         </p>
 
-        <div className="mt-3 flex max-h-44 flex-col justify-end overflow-hidden font-mono text-[13px] leading-[1.9]">
-          {history.map((question, index) => {
-            const number = index + 1;
-            const isNew = number === justCleared;
-            return (
-              <p
-                key={number}
-                className={`flex gap-2 ${isNew ? '-mx-2 rounded-md bg-lime-300/10 px-2' : ''}`}
-              >
+        <div className="mt-3 font-mono text-[13px] leading-[1.9]">
+          <div
+            ref={historyRef}
+            aria-label="クリアした問のコマンド"
+            tabIndex={history.length > HISTORY_ROWS ? 0 : -1}
+            // 3行ぶんの高さで固定。問の数が増えても下のステップの位置が動かない
+            className={`flex h-[calc(3*1.9*13px)] flex-col overflow-y-auto overscroll-contain ${
+              history.length > HISTORY_ROWS ? '[mask-image:linear-gradient(to_bottom,transparent,black_40%)]' : ''
+            }`}
+          >
+            <div className="mt-auto">
+            {/* クリアした問が少ないときも、空のプロンプト「$」で埋めて、いつも「$」が3行並ぶようにする */}
+            {Array.from({ length: Math.max(0, HISTORY_ROWS - history.length) }, (_, index) => (
+              <p key={`empty-${index}`} className="flex gap-2" aria-hidden="true">
                 <span className="text-green-400">$</span>
-                <span className="min-w-0 flex-1 truncate">{question.command}</span>
-                <span className={`shrink-0 text-xs ${isNew ? 'text-lime-300' : 'text-slate-600'}`}>問{number} ✓</span>
               </p>
-            );
-          })}
-          <p className="flex gap-2">
-            <span className="text-green-400">$</span>
-            <span className="my-auto inline-block h-4 w-2 animate-pulse bg-slate-200" />
-          </p>
+            ))}
+            {history.map((question, index) => {
+              const number = index + 1;
+              const isNew = number === justCleared;
+              return (
+                <p
+                  key={number}
+                  className={`flex gap-2 ${isNew ? '-mx-2 rounded-md bg-lime-300/10 px-2' : ''}`}
+                >
+                  <span className="text-green-400">$</span>
+                  <span className="min-w-0 flex-1 truncate">{question.command}</span>
+                  <span className={`shrink-0 text-xs ${isNew ? 'text-lime-300' : 'text-slate-600'}`}>問{number} ✓</span>
+                </p>
+              );
+            })}
+            {/* 入力待ちのプロンプト。3行の枠の一番下に置く */}
+            <p className="flex gap-2">
+              <span className="text-green-400">$</span>
+              <span className="my-auto inline-block h-4 w-2 animate-pulse bg-slate-200" />
+            </p>
+            </div>
+          </div>
           <p className="text-xs text-blue-300">
             {isCompleted ? '# レッスン完了' : `# 次：${questionTitle(lesson, nextNumber)}`}
           </p>

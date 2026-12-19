@@ -509,33 +509,59 @@ export function PracticeScreen({
             </>
           ))}
 
-          {commandQuestion && <div className="flex gap-2 px-4 pb-5 pt-2">
-            <button
-              type="button"
-              onClick={() => setKeyboardMode((current) => !current)}
-              className={`flex flex-[1.5] items-center justify-center gap-2 rounded-xl border py-3 text-sm ${
-                keyboardMode ? 'border-blue-500 bg-blue-500/10 text-blue-200' : 'border-slate-700 text-slate-200'
-              }`}
-            >
-              <KeyboardIcon className="size-5" />
-              {keyboardMode ? 'ボタン入力' : 'キーボード'}
-            </button>
-            <button
-              type="button"
-              onClick={() => (keyboardMode ? setTyped('') : setTokens((current) => current.slice(0, -1)))}
-              className="flex-1 rounded-xl border border-slate-700 py-3 text-sm text-slate-200"
-            >
-              消す
-            </button>
-            <button
-              type="button"
-              disabled={Boolean(busy) || solved || (live && !vmReady)}
-              onClick={() => execute(keyboardMode ? typed : tokens.map((token) => token.label).join(' '))}
-              className="flex-[1.3] rounded-xl bg-green-600 py-3 text-base font-bold text-white active:bg-green-700"
-            >
-              {busy ? '処理中…' : '実行 ▶'}
-            </button>
-          </div>}
+          {solved ? (
+            // クリアしたら、キーボード・消す・実行の代わりに「詳細に戻る」と「次の問題へ」を出す
+            <div className="flex gap-2 px-4 pb-5 pt-2">
+              <button
+                type="button"
+                onClick={() => void leave(() => onSolved('detail'))}
+                className={`rounded-xl py-3 text-sm font-bold ${
+                  hasNextQuestion && !isLastQuestion
+                    ? 'flex-1 border border-slate-600 text-slate-200'
+                    : 'flex-1 bg-green-600 text-white active:bg-green-700'
+                }`}
+              >
+                詳細に戻る
+              </button>
+              {hasNextQuestion && !isLastQuestion && (
+                <button
+                  type="button"
+                  onClick={() => { if (!busy) onSolved('next'); }}
+                  className="flex-[1.6] rounded-xl bg-green-600 py-3 text-base font-bold text-white active:bg-green-700"
+                >
+                  次の問題へ ▶
+                </button>
+              )}
+            </div>
+          ) : (
+            commandQuestion && <div className="flex gap-2 px-4 pb-5 pt-2">
+              <button
+                type="button"
+                onClick={() => setKeyboardMode((current) => !current)}
+                className={`flex flex-[1.5] items-center justify-center gap-2 rounded-xl border py-3 text-sm ${
+                  keyboardMode ? 'border-blue-500 bg-blue-500/10 text-blue-200' : 'border-slate-700 text-slate-200'
+                }`}
+              >
+                <KeyboardIcon className="size-5" />
+                {keyboardMode ? 'ボタン入力' : 'キーボード'}
+              </button>
+              <button
+                type="button"
+                onClick={() => (keyboardMode ? setTyped('') : setTokens((current) => current.slice(0, -1)))}
+                className="flex-1 rounded-xl border border-slate-700 py-3 text-sm text-slate-200"
+              >
+                消す
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(busy) || solved || (live && !vmReady)}
+                onClick={() => execute(keyboardMode ? typed : tokens.map((token) => token.label).join(' '))}
+                className="flex-[1.3] rounded-xl bg-green-600 py-3 text-base font-bold text-white active:bg-green-700"
+              >
+                {busy ? '処理中…' : '実行 ▶'}
+              </button>
+            </div>
+          )}
         </div>
 
         {clearSheetOpen && (
