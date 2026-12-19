@@ -15,12 +15,17 @@
 
 html {
   background: #070a12;
+  /* スマホでページ全体が引っぱられて動かないようにする */
+  overscroll-behavior: none;
 }
 
 body {
   margin: 0;
   min-width: 320px;
+  /* 100vh はアドレスバーが隠れたときの高さになり、ページ全体がスクロールしてしまうため dvh を使う */
   min-height: 100vh;
+  min-height: 100dvh;
+  overscroll-behavior: none;
 }
 
 button,

@@ -144,7 +144,7 @@ export function LearnApp({ live, accountLabel, onSignOut }: { live: boolean; acc
 /** スマホ幅の画面。PCで開いたときは中央に表示する。 */
 function Frame({ children }: { children: ReactNode }) {
   return (
-    <main className="min-h-dvh bg-slate-200 text-slate-900">
+    <main className="h-dvh overflow-hidden bg-slate-200 text-slate-900">
       <div className="mx-auto flex h-dvh w-full max-w-md flex-col overflow-hidden bg-slate-50 shadow-xl">{children}</div>
     </main>
   );
