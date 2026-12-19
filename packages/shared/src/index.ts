@@ -105,8 +105,8 @@ export const SSH_TEST_ACTIONS = [
 
 export type SshTestActionId = (typeof SSH_TEST_ACTIONS)[number]['id'];
 
-export const PRACTICE_ACTION_IDS = ['nginx.lesson-prepare', 'nginx.start', 'nginx.enable', 'nginx.enable-now'] as const;
-export type PracticeActionId = (typeof PRACTICE_ACTION_IDS)[number];
+import type { PracticeActionId } from './practice.js';
+export * from './practice.js';
 export type SshWorkerActionId = SshTestActionId | PracticeActionId;
 
 export interface SshTestConfigResponse {
@@ -175,6 +175,7 @@ export interface WorkerClaimResponse {
     id: string;
     actionId: SshWorkerActionId;
     timeoutAt: string;
+    practiceInput?: string;
     target: {
       host: string;
       port: number;

@@ -1,4 +1,4 @@
-import type { CommandJob, LearningSession } from '@server-assistant/shared';
+import { PRACTICE_PAGE_MAX_BYTES, WEB_PRACTICE_STEPS, type CommandJob, type LearningSession } from '@server-assistant/shared';
 import { db } from '../lib/admin.js';
 import { Router, type Response } from 'express';
 import { requireAuth, type AuthenticatedRequest } from '../middleware/require-auth.js';
@@ -67,6 +67,7 @@ function databaseError(response: Response, error: { code?: string; message: stri
   if (error.code === 'P0001') {
     switch (error.message) {
       case 'SESSION_NOT_FOUND':
+      case 'JOB_NOT_FOUND':
         return fail(response, 404, error.message);
       case 'NO_VM_AVAILABLE':
       case 'SESSION_ALREADY_OPEN':
@@ -86,10 +87,13 @@ function databaseError(response: Response, error: { code?: string; message: stri
 
 export const learnerRoutes = Router();
 
-learnerRoutes.get('/practice/config', requireAuth, (request: AuthenticatedRequest, response) => {
+learnerRoutes.get('/practice/config', requireAuth, async (request: AuthenticatedRequest, response) => {
   if (!request.authenticatedUser) return fail(response, 401, 'AUTHENTICATION_REQUIRED');
   assertSshTestUserAllowed(request.authenticatedUser.id);
-  return response.json({ enabled: process.env.LEARNER_VM_ENABLED === 'true' });
+  if (!db || process.env.LEARNER_VM_ENABLED !== 'true') return response.json({ enabled: false });
+  const { data, error } = await db.rpc('web_practice_course_version');
+  if (error && error.code !== 'PGRST202') return databaseError(response, error);
+  return response.json({ enabled: true, courseReady: data === 2 });
 });
 
 learnerRoutes.get('/sessions/current', requireAuth, async (request: AuthenticatedRequest, response) => {
@@ -130,9 +134,23 @@ learnerRoutes.post('/sessions/:id/prepare', requireAuth, async (request: Authent
   assertSshTestUserAllowed(userId);
   const id = request.params.id;
   if (typeof id !== 'string' || !uuid.test(id)) return fail(response, 400, 'INVALID_SESSION_ID');
+  const question: unknown = request.body?.question;
+  if (question !== undefined && (typeof question !== 'number' || !Number.isInteger(question) || question < 1 || question > 11)) {
+    return fail(response, 400, 'INVALID_QUESTION');
+  }
+  let draft: string | undefined;
+  if (typeof question === 'number' && question >= 7) {
+    const { data, error } = await db.from('command_jobs').select('submitted_input')
+      .eq('user_id', userId).eq('lesson_id', 'intro-web-server').eq('action_id', 'page.save').eq('status', 'succeeded')
+      .order('completed_at', { ascending: false }).limit(1).maybeSingle();
+    if (error) return databaseError(response, error);
+    draft = data?.submitted_input;
+  }
   const { data, error } = await db.rpc('enqueue_practice_command', {
     p_user_id: userId, p_session_id: id, p_step_id: 'prepare-nginx',
-    p_action_id: 'nginx.lesson-prepare', p_input: 'prepare nginx lesson', p_request_id: id,
+    p_action_id: question === undefined ? 'nginx.lesson-prepare' : 'course.prepare',
+    p_input: question === undefined ? 'prepare nginx lesson' : JSON.stringify({ question, ...(draft ? { draft } : {}) }),
+    p_request_id: id,
   });
   if (error) return databaseError(response, error);
   return response.json({ job: jobView((Array.isArray(data) ? data[0] : data) as JobRow) });
@@ -159,7 +177,7 @@ learnerRoutes.post('/sessions/:id/jobs', requireAuth, async (request: Authentica
   const id = request.params.id;
   if (typeof id !== 'string' || !uuid.test(id)) return fail(response, 400, 'INVALID_SESSION_ID');
 
-  const { stepId, input, requestId } = request.body ?? {};
+  const { stepId, input, requestId, pageText } = request.body ?? {};
   if (typeof stepId !== 'string' || typeof input !== 'string' || typeof requestId !== 'string'
     || !uuid.test(requestId) || Buffer.byteLength(input) > 512 || /[\r\n]/.test(input)) {
     return fail(response, 400, 'INVALID_COMMAND_REQUEST');
@@ -171,19 +189,56 @@ learnerRoutes.post('/sessions/:id/jobs', requireAuth, async (request: Authentica
   if (!session) return fail(response, 404, 'SESSION_NOT_FOUND');
 
   const submittedInput = input.trim();
-  const step = getAllowedStep(session.lesson_id, stepId, submittedInput);
-  if (!step || !['nginx.start', 'nginx.enable', 'nginx.enable-now'].includes(step.actionId)) return fail(response, 400, 'COMMAND_NOT_ALLOWED');
-
   const auto = process.env.LEARNER_VM_ENABLED === 'true';
+  const step = auto && session.lesson_id === 'intro-web-server'
+    ? WEB_PRACTICE_STEPS.find(candidate => candidate.id === stepId && candidate.command === submittedInput)
+    : getAllowedStep(session.lesson_id, stepId, submittedInput);
+  if (!step || (!auto && !['nginx.start', 'nginx.enable', 'nginx.enable-now'].includes(step.actionId))) {
+    return fail(response, 400, 'COMMAND_NOT_ALLOWED');
+  }
+  if (step.actionId === 'page.save' && (typeof pageText !== 'string' || !pageText.trim()
+    || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(pageText) || Buffer.byteLength(pageText) > PRACTICE_PAGE_MAX_BYTES)) {
+    return fail(response, 400, 'INVALID_PAGE_TEXT');
+  }
   if (auto) assertSshTestUserAllowed(userId);
   const { data, error } = await db.rpc(auto ? 'enqueue_practice_command' : 'enqueue_lesson_command', {
     p_user_id: userId, p_session_id: id,
     p_step_id: step.id, p_action_id: step.actionId, p_request_id: requestId,
-    ...(auto ? { p_input: submittedInput } : { p_expected_lesson_id: session.lesson_id, p_submitted_input: submittedInput }),
+    ...(auto ? { p_input: step.actionId === 'page.save' ? pageText : submittedInput }
+      : { p_expected_lesson_id: session.lesson_id, p_submitted_input: submittedInput }),
   });
   if (error) return databaseError(response, error);
   const job = jobView((Array.isArray(data) ? data[0] : data) as JobRow);
   return response.status(job.status === 'queued' ? 202 : 200).json({ job });
+});
+
+learnerRoutes.get('/practice/preview/:id', requireAuth, async (request: AuthenticatedRequest, response) => {
+  const userId = request.authenticatedUser?.id;
+  if (!userId) return fail(response, 401, 'AUTHENTICATION_REQUIRED');
+  if (!db) return fail(response, 503, 'DATABASE_NOT_CONFIGURED');
+  assertSshTestUserAllowed(userId);
+  const id = request.params.id;
+  if (typeof id !== 'string' || !uuid.test(id)) return fail(response, 400, 'INVALID_JOB_ID');
+  const { data, error } = await db.from('command_jobs')
+    .select('command_results(stdout,exit_code,output_truncated)')
+    .eq('id', id).eq('user_id', userId).eq('lesson_id', 'intro-web-server').eq('action_id', 'page.preview')
+    .eq('status', 'succeeded').maybeSingle();
+  if (error) return databaseError(response, error);
+  const result = Array.isArray(data?.command_results) ? data.command_results[0] : data?.command_results;
+  if (!result?.stdout || result.exit_code !== 0 || result.output_truncated) return fail(response, 404, 'JOB_NOT_FOUND');
+  return response.set('Cache-Control', 'no-store').json({ html: result.stdout });
+});
+
+learnerRoutes.post('/practice/preview/:id/confirm', requireAuth, async (request: AuthenticatedRequest, response) => {
+  const userId = request.authenticatedUser?.id;
+  if (!userId) return fail(response, 401, 'AUTHENTICATION_REQUIRED');
+  if (!db) return fail(response, 503, 'DATABASE_NOT_CONFIGURED');
+  assertSshTestUserAllowed(userId);
+  const id = request.params.id;
+  if (typeof id !== 'string' || !uuid.test(id)) return fail(response, 400, 'INVALID_JOB_ID');
+  const { error } = await db.rpc('confirm_web_practice_preview', { p_user_id: userId, p_job_id: id });
+  if (error) return databaseError(response, error);
+  return response.json({ confirmed: true });
 });
 
 learnerRoutes.get('/jobs/:id', requireAuth, async (request: AuthenticatedRequest, response) => {

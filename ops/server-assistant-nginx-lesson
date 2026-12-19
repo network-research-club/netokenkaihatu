@@ -1,15 +1,41 @@
 #!/bin/sh
 # Root-owned fixed entry point; never evaluate learner input as shell code.
 set -eu
+export DEBIAN_FRONTEND=noninteractive
+site=/var/www/html/index.html
 case "${1-}" in
   prepare)
     test "$#" -eq 1
-    export DEBIAN_FRONTEND=noninteractive
     if ! dpkg-query -W -f='${Status}' nginx 2>/dev/null | grep -q 'install ok installed'; then
-      apt-get update
+      apt-get update --error-on=any
       apt-get install -y nginx
     fi
     systemctl disable --now nginx
+    ;;
+  reset)
+    test "$#" -eq 1
+    if dpkg-query -W -f='${Status}' nginx 2>/dev/null | grep -q 'install ok installed'; then
+      systemctl disable --now nginx
+    fi
+    if test -f "$site" && grep -qFx '<!-- server-assistant-lesson -->' "$site"; then
+      rm -f -- "$site"
+    fi
+    ;;
+  apt-update) test "$#" -eq 1; apt-get update --error-on=any ;;
+  install)
+    test "$#" -eq 1
+    apt-get install -y nginx
+    systemctl disable --now nginx
+    ;;
+  publish)
+    test "$#" -eq 1
+    temp=$(mktemp /var/www/html/.sa-practice.XXXXXX)
+    trap 'rm -f -- "$temp"' EXIT
+    head -c 8193 > "$temp"
+    test "$(wc -c < "$temp")" -le 8192
+    grep -qFx '<!-- server-assistant-lesson -->' "$temp"
+    chmod 0644 "$temp"
+    mv -fT -- "$temp" "$site"
     ;;
   start) test "$#" -eq 1; systemctl start nginx ;;
   enable) test "$#" -eq 1; systemctl enable nginx ;;

@@ -1,4 +1,4 @@
-import { api } from './livePractice';
+import { api, completedQuestions, PracticeSession, type CourseProgress } from './livePractice';
 import { useEffect, useState, type ReactNode } from 'react';
 import { BookIcon, ListIcon, UserIcon } from './icons';
 import { LessonDetailScreen } from './LessonDetailScreen';
@@ -16,16 +16,24 @@ type LessonsView =
 export function LearnApp({ live, accountLabel, onSignOut }: { live: boolean; accountLabel: string; onSignOut: () => void }) {
   const [tab, setTab] = useState<Tab>('lessons');
   const [view, setView] = useState<LessonsView>({ screen: 'list' });
-  const [lessons, setLessons] = useState(initialLessons);
+  const [lessons, setLessons] = useState(() => live
+    ? initialLessons.map(lesson => ({ ...lesson, solvedCount: 0 })) : initialLessons);
+  const [practiceSession, setPracticeSession] = useState(() => new PracticeSession());
+  const [completed, setCompleted] = useState(() => new Set<string>());
+
+  function applyProgress(keys: Set<string>) {
+    setCompleted(keys);
+    let count = 0;
+    while (keys.has('question-' + (count + 1))) count++;
+    const solvedCount = count;
+    setLessons(old => old.map(lesson => lesson.id === 'web-server' ? { ...lesson, solvedCount } : lesson));
+  }
 
   useEffect(() => {
     if (!live) return;
     const controller = new AbortController();
-    type Progress = { lessons: { lessonId: string; completedStepIds: string[] }[] };
-    void api<Progress>('/progress', controller.signal).then(({ lessons }) => {
-      if (lessons.some(x => x.lessonId === 'web-server' && x.completedStepIds.includes('question-4'))) {
-        setLessons(old => old.map(x => x.id === 'web-server' ? { ...x, solvedCount: Math.max(4, x.solvedCount) } : x));
-      }
+    void api<CourseProgress>('/progress', controller.signal).then(progress => {
+      if (!controller.signal.aborted) applyProgress(completedQuestions(progress));
     }).catch(() => { if (!controller.signal.aborted) console.warn('進捗を取得できませんでした'); });
     return () => controller.abort();
   }, [live]);
@@ -41,18 +49,25 @@ export function LearnApp({ live, accountLabel, onSignOut }: { live: boolean; acc
     return (
       <Frame>
         <PracticeScreen
-          live={live && currentLesson.id === 'web-server' && practiceNumber === 4}
+          live={live && currentLesson.id === 'web-server'}
+          session={practiceSession}
           // 問が変わったら画面の状態（ログ・入力中のコマンド）を作り直す
           key={`${currentLesson.id}-${practiceNumber}`}
           lesson={currentLesson}
           questionNumber={practiceNumber}
           question={practiceQuestion}
           hasNextQuestion={Boolean(getQuestion(currentLesson.id, practiceNumber + 1))}
-          onExit={() => setView({ screen: 'detail', lessonId: currentLesson.id })}
+          onExit={() => {
+            setPracticeSession(new PracticeSession());
+            setView({ screen: 'detail', lessonId: currentLesson.id });
+          }}
           onSolved={(after) => {
             // 次に解くべき問をクリアしたときだけ進捗を進める（復習や先の問では進めない）
             const isNextInOrder = practiceNumber === currentLesson.solvedCount + 1;
-            if (isNextInOrder) {
+            if (live) {
+              applyProgress(new Set([...completed, 'question-' + practiceNumber]));
+              setJustCleared({ lessonId: currentLesson.id, number: practiceNumber });
+            } else if (isNextInOrder) {
               setLessons((current) =>
                 current.map((lesson) =>
                   lesson.id === currentLesson.id ? { ...lesson, solvedCount: lesson.solvedCount + 1 } : lesson,
@@ -60,6 +75,7 @@ export function LearnApp({ live, accountLabel, onSignOut }: { live: boolean; acc
               );
               setJustCleared({ lessonId: currentLesson.id, number: practiceNumber });
             }
+            if (after === 'detail') setPracticeSession(new PracticeSession());
             setView(
               after === 'next'
                 ? { screen: 'practice', lessonId: currentLesson.id, number: practiceNumber + 1 }
