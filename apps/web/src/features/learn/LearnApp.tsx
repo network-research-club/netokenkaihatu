@@ -1,6 +1,7 @@
 import { api, completedQuestions, PracticeSession, type CourseProgress } from './livePractice';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { BookIcon, ListIcon, UserIcon } from './icons';
+import { DictionaryScreen } from './DictionaryScreen';
 import { LessonDetailScreen } from './LessonDetailScreen';
 import { LessonListScreen } from './LessonListScreen';
 import { lessons as initialLessons, liveWebServerOutline } from './mockData';
@@ -170,7 +171,7 @@ export function LearnApp({ live, accountLabel, onSignOut }: { live: boolean; acc
               onStartQuestion={(lessonId, number) => setView({ screen: 'practice', lessonId, number })}
             />
           ))}
-        {tab === 'dictionary' && <Placeholder title="コマンド辞書" text="辞書の中身はまだ設計していません。" />}
+        {tab === 'dictionary' && <DictionaryScreen />}
         {tab === 'profile' && (
           <Placeholder title="プロフィール" text={accountLabel}>
             <button
