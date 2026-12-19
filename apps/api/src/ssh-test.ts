@@ -297,7 +297,8 @@ export async function claimNextJob() {
   if (error) throw error;
   let claimed = Array.isArray(data) ? data[0] : data;
   if (!claimed && process.env.LEARNER_VM_ENABLED === 'true') {
-    ({ data, error } = await admin.rpc('claim_practice_command_job'));
+    ({ data, error } = await admin.rpc('claim_web_practice_job'));
+    if (error?.code === 'PGRST202') ({ data, error } = await admin.rpc('claim_practice_command_job'));
     if (error) throw error;
     claimed = Array.isArray(data) ? data[0] : data;
   }
@@ -310,6 +311,7 @@ export async function claimNextJob() {
     id: claimed.job_id as string,
     actionId: claimed.action_id as SshWorkerActionId,
     timeoutAt: claimed.timeout_at as string,
+    ...(typeof claimed.practice_input === 'string' ? { practiceInput: claimed.practice_input } : {}),
     target: {
       host: claimed.ssh_host as string,
       port: claimed.ssh_port as number,

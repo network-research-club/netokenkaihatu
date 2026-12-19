@@ -1,4 +1,4 @@
-import type { CommandJob, LearningSession, WorkerJobResult } from '@server-assistant/shared';
+import { WEB_PRACTICE_STEPS, type CommandJob, type LearningSession, type NginxObservedState, type WorkerJobResult } from '@server-assistant/shared';
 import { supabase } from '../../lib/supabase';
 
 const errors: Record<string, string> = {
@@ -9,6 +9,7 @@ const errors: Record<string, string> = {
   SESSION_PROVISIONING: 'VMの起動完了を待ってから終了してください',
   PREPARATION_REQUIRED: '先にVMを準備してください',
   PRACTICE_VM_NOT_ENABLED: '実機演習のサーバー設定がまだ完了していません',
+  INVALID_PAGE_TEXT: 'ページ本文を200バイト以内で入力してください',
 };
 
 export async function api<T>(path: string, signal: AbortSignal, body?: object): Promise<T> {
@@ -25,44 +26,44 @@ export async function api<T>(path: string, signal: AbortSignal, body?: object): 
   return data;
 }
 
-const commands = new Map([
-  ['sudo systemctl start nginx', 'start-nginx'],
-  ['sudo systemctl enable nginx', 'enable-nginx'],
-  ['sudo systemctl enable --now nginx', 'enable-nginx-now'],
-]);
+export type CourseProgress = { lessons: { lessonId: string; completedStepIds: string[] }[] };
+
+export function completedQuestions(progress: CourseProgress) {
+  return new Set(progress.lessons.find(lesson => lesson.lessonId === 'web-server')?.completedStepIds ?? []);
+}
 type SessionResponse = { session: LearningSession };
 type Report = {
   job: CommandJob & { errorCode?: string };
   result: (Pick<WorkerJobResult, 'stdout' | 'stderr' | 'exitCode' | 'outputTruncated'> & {
-    observedState: WorkerJobResult['observedState'] | null;
+    observedState: (WorkerJobResult['observedState'] & { previewOpened?: boolean }) | null;
   }) | null;
 };
 const wait = () => new Promise(resolve => setTimeout(resolve, 1500));
 
 export class PracticeSession {
   private id = '';
-  private ready = false;
-  private startAttempted = false;
+  ready = false;
+  observed: NginxObservedState = { active: null, enabled: null };
   private preparing?: Promise<Report>;
-  private pending?: { input: string; requestId: string; jobId?: string };
+  private pending?: { key: string; requestId: string; jobId?: string };
   private controller = new AbortController();
 
-  prepare(notify: (message: string) => void): Promise<Report> {
+  prepare(question: number, notify: (message: string) => void): Promise<Report> {
     if (this.preparing) return this.preparing;
-    this.preparing = this.prepareVm(notify).catch(error => {
+    this.preparing = this.prepareVm(question, notify).catch(error => {
       this.preparing = undefined;
       throw error;
     });
     return this.preparing;
   }
 
-  private async prepareVm(notify: (message: string) => void) {
+  private async prepareVm(question: number, notify: (message: string) => void) {
     const { signal } = this.controller;
-    const config = await api<{ enabled: boolean }>('/practice/config', signal);
+    const config = await api<{ enabled: boolean; courseReady?: boolean }>('/practice/config', signal);
     if (!config.enabled) throw new Error(errors.PRACTICE_VM_NOT_ENABLED);
+    if (!config.courseReady) throw new Error('全11問用のDBマイグレーションが未適用です');
     if (!this.id) {
       notify('VMを割り当てています');
-      this.startAttempted = true;
       const { session } = await api<SessionResponse>('/sessions', signal, { lessonId: 'intro-web-server' });
       this.id = session.id;
     }
@@ -75,32 +76,37 @@ export class PracticeSession {
       if (Date.now() >= deadline) throw new Error('VMは準備中です。準備ボタンから状態を再確認できます');
       await wait();
     }
-    notify('Nginxを演習用に準備しています');
-    const { job } = await api<{ job: CommandJob }>('/sessions/' + this.id + '/prepare', signal, {});
+    notify('演習環境を準備しています');
+    const { job } = await api<{ job: CommandJob }>('/sessions/' + this.id + '/prepare', signal, { question });
     const report = await this.poll(job.id, 6 * 60_000);
     const nginx = report.result?.observedState?.nginx;
-    if (report.job.status !== 'succeeded' || report.result?.exitCode !== 0 || nginx?.active !== false || nginx.enabled !== false) {
+    if (report.job.status !== 'succeeded' || report.result?.exitCode !== 0) {
       throw new Error([report.result?.stderr, report.job.errorCode, '演習の初期化を確認できません。演習を終了してやり直してください'].filter(Boolean).join('\n'));
     }
     this.ready = true;
+    if (nginx) this.observed = nginx;
     return report;
   }
 
-  async run(input: string, notify: (message: string) => void) {
+  async run(question: number, input: string, notify: (message: string) => void, pageText?: string) {
     if (!this.ready) throw new Error('先に「VMを準備する」を押してください');
-    if (this.pending && this.pending.input !== input) throw new Error('前の入力を再送して受付状況を確認してください');
-    const stepId = commands.get(input);
-    if (!stepId) throw new Error('問4では start、enable、enable --now が使えます');
-    this.pending ??= { input, requestId: crypto.randomUUID() };
+    const step = WEB_PRACTICE_STEPS.find(candidate => candidate.question === question && candidate.command === input);
+    if (!step) throw new Error('この問のミッションにあるコマンドを入力してください');
+    const key = JSON.stringify([step.id, input, pageText]);
+    if (this.pending && this.pending.key !== key) throw new Error('前と同じ入力で受付状況を確認してください');
+    this.pending ??= { key, requestId: crypto.randomUUID() };
     if (!this.pending.jobId) {
       notify('コマンドを送信しています');
       const { job } = await api<{ job: CommandJob }>('/sessions/' + this.id + '/jobs', this.controller.signal, {
-        stepId, input, requestId: this.pending.requestId,
+        stepId: step.id, input, requestId: this.pending.requestId,
+        ...(pageText === undefined ? {} : { pageText }),
       });
       this.pending.jobId = job.id;
     }
     notify('実行結果を待っています');
-    const report = await this.poll(this.pending.jobId, 60_000);
+    const report = await this.poll(this.pending.jobId, question <= 2 ? 6 * 60_000 : 60_000);
+    const observed = report.result?.observedState?.nginx;
+    if (observed) this.observed = observed;
     this.pending = undefined;
     return report;
   }
@@ -115,8 +121,13 @@ export class PracticeSession {
     }
   }
 
+  async previewWasConfirmed(jobId: string) {
+    const { result } = await api<Report>('/jobs/' + jobId, this.controller.signal);
+    return result?.observedState?.previewOpened === true;
+  }
+
   async end() {
-    if (!this.id && this.startAttempted) {
+    if (!this.id) {
       const { session } = await api<{ session: LearningSession | null }>('/sessions/current', new AbortController().signal);
       if (session) this.id = session.id;
     }

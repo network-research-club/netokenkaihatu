@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { AuthPanel } from './features/auth/AuthPanel';
 import { PasswordRecoveryPanel } from './features/auth/PasswordRecoveryPanel';
 import { LearnApp } from './features/learn/LearnApp';
+import { PracticePreview } from './features/learn/PracticePreview';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 
 export function App() {
@@ -10,6 +11,7 @@ export function App() {
   const [authReady, setAuthReady] = useState(false);
   const [isPreview, setIsPreview] = useState(false);
   const [isRecoveringPassword, setIsRecoveringPassword] = useState(false);
+  const previewJobId = new URLSearchParams(window.location.search).get('practicePreview');
 
   useEffect(() => {
     if (!supabase) {
@@ -56,10 +58,12 @@ export function App() {
     return (
       <AuthPanel
         configured={isSupabaseConfigured}
-        onOpenPreview={() => setIsPreview(true)}
+        onOpenPreview={() => { if (!previewJobId) setIsPreview(true); }}
       />
     );
   }
+
+  if (session && previewJobId) return <PracticePreview key={previewJobId} jobId={previewJobId} />;
 
   return (
     <LearnApp

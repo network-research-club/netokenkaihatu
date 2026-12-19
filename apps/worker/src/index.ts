@@ -1,4 +1,6 @@
 import {
+  PRACTICE_ACTION_IDS,
+  PRACTICE_PAGE_MAX_BYTES,
   type SshWorkerActionId,
   type WorkerClaimResponse,
   type WorkerCompletionRequest,
@@ -23,8 +25,25 @@ const commandTimeout = Math.min(positiveNumber(process.env.SSH_COMMAND_TIMEOUT_M
 const installCommandTimeout = Math.min(positiveNumber(process.env.SSH_INSTALL_TIMEOUT_MS, 300_000), 300_000);
 const maxOutputBytes = 65_536;
 
-const commandByAction: Record<SshWorkerActionId, string> = {
+const lessonHelper = 'sudo -n /usr/local/sbin/server-assistant-nginx-lesson';
+const draftPath = '"$HOME/.server-assistant-index.html"';
+const publish = lessonHelper + ' publish < ' + draftPath;
+const saveDraft = 'umask 077; temp=$(mktemp "$HOME/.server-assistant-page.XXXXXX") && '
+  + "trap 'rm -f -- \"$temp\"' EXIT && cat > \"$temp\" && mv -fT -- \"$temp\" " + draftPath;
+const requirePublishedPage = "grep -qFx '<!-- server-assistant-lesson -->' /var/www/html/index.html";
+const curl = "curl --noproxy '*' --fail --silent --show-error --max-time 5";
+
+const commandByAction: Partial<Record<SshWorkerActionId, string>> = {
   'nginx.lesson-prepare': 'sudo -n /usr/local/sbin/server-assistant-nginx-lesson prepare',
+  'apt.update': lessonHelper + ' apt-update',
+  'nginx.install': lessonHelper + ' install',
+  'nginx.version': 'nginx -v',
+  'nginx.check-enabled': 'systemctl is-enabled nginx',
+  'page.publish': publish,
+  'page.read': requirePublishedPage + ' && ' + curl + ' http://127.0.0.1/',
+  'page.headers': requirePublishedPage + ' && ' + curl + ' -I http://127.0.0.1/',
+  'page.preview': requirePublishedPage + ' && ' + curl + ' http://127.0.0.1/',
+  'network.address': 'ip a',
   'nginx.start': 'sudo -n /usr/local/sbin/server-assistant-nginx-lesson start',
   'nginx.enable': 'sudo -n /usr/local/sbin/server-assistant-nginx-lesson enable',
   'nginx.enable-now': 'sudo -n /usr/local/sbin/server-assistant-nginx-lesson enable-now',
@@ -37,6 +56,36 @@ const commandByAction: Record<SshWorkerActionId, string> = {
 };
 
 const privateKey = await readFile(privateKeyPath);
+
+function pageHtml(input: string) {
+  if (!input.trim() || Buffer.byteLength(input, 'utf8') > PRACTICE_PAGE_MAX_BYTES || input.includes('\0')) {
+    throw new Error('Invalid lesson page text');
+  }
+  const escaped = input.replace(/[&<>]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[char]!);
+  return '<!doctype html>\n<!-- server-assistant-lesson -->\n'
+    + '<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+    + '<title>はじめてのWebページ</title><main><h1>はじめてのWebページ</h1><pre>'
+    + escaped + '</pre></main></html>\n';
+}
+
+function commandForJob(action: SshWorkerActionId, input: string | undefined): { command?: string; stdin?: string } {
+  if (action === 'page.save') return { command: saveDraft, stdin: pageHtml(input ?? '') };
+  if (action === 'course.prepare') {
+    const setup: { question?: number; draft?: string } = JSON.parse(input ?? '{}');
+    const question = setup.question;
+    if (typeof question !== 'number' || !Number.isInteger(question) || question < 1 || question > 11) {
+      throw new Error('Invalid course checkpoint');
+    }
+    const steps = [lessonHelper + ' reset', 'rm -f -- ' + draftPath];
+    if (question >= 3) steps.push(lessonHelper + ' prepare');
+    if (question >= 5) steps.push(lessonHelper + ' enable-now');
+    const hasDraft = question >= 7 && Boolean(setup.draft);
+    if (hasDraft) steps.push('(' + saveDraft + ')');
+    if (hasDraft && question >= 8) steps.push(publish);
+    return { command: steps.join(' && '), ...(hasDraft ? { stdin: pageHtml(setup.draft!) } : {}) };
+  }
+  return { command: commandByAction[action] };
+}
 
 console.log('server-assistant SSH worker is ready');
 void pollForever();
@@ -68,24 +117,28 @@ async function executeJob(job: NonNullable<WorkerClaimResponse['job']>): Promise
     return failedCompletion(startedAt, 'CREDENTIAL_REF_MISMATCH');
   }
 
-  const command = commandByAction[job.actionId];
-  if (!command) return failedCompletion(startedAt, 'ACTION_NOT_ALLOWED');
-
   const expectedFingerprint = job.target.hostFingerprint ?? fallbackFingerprint;
   const sshConfig: ConnectConfig = {
     host: job.target.host, port: job.target.port, username: job.target.username,
     privateKey, readyTimeout: connectTimeout,
     hostVerifier: (key: Buffer) => fingerprint(key) === expectedFingerprint.replace(/=+$/, ''),
   };
+  let execution;
+  try { execution = commandForJob(job.actionId, job.practiceInput); } catch {
+    return failedCompletion(startedAt, 'INVALID_PRACTICE_INPUT');
+  }
+  if (!execution.command) return failedCompletion(startedAt, 'ACTION_NOT_ALLOWED');
   try {
     const result = await runSshCommand(
       sshConfig,
-      command,
-      ['nginx.install-and-start', 'nginx.lesson-prepare'].includes(job.actionId) ? installCommandTimeout : commandTimeout,
+      execution.command,
+      ['nginx.install-and-start', 'nginx.lesson-prepare', 'course.prepare', 'apt.update', 'nginx.install'].includes(job.actionId)
+        ? installCommandTimeout : commandTimeout,
+      execution.stdin,
     );
 
     let observedState: WorkerCompletionRequest['observedState'];
-    if (['nginx.lesson-prepare', 'nginx.start', 'nginx.enable', 'nginx.enable-now'].includes(job.actionId)) {
+    if (PRACTICE_ACTION_IDS.some(action => action === job.actionId) && !result.timedOut) {
       // Observe separately from stdout/stderr, so command output is never used as a fabricated status.
       observedState = { nginx: { active: null, enabled: null } };
       try {
@@ -117,7 +170,7 @@ async function executeJob(job: NonNullable<WorkerClaimResponse['job']>): Promise
   }
 }
 
-function runSshCommand(config: ConnectConfig, command: string, timeoutMs: number) {
+function runSshCommand(config: ConnectConfig, command: string, timeoutMs: number, stdin?: string) {
   return new Promise<{
     exitCode: number | null;
     stdout: string;
@@ -167,6 +220,7 @@ function runSshCommand(config: ConnectConfig, command: string, timeoutMs: number
             });
           });
           stream.once('error', fail);
+          stream.end(stdin);
         });
       })
       .once('error', fail)

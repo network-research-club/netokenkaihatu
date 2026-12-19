@@ -36,8 +36,19 @@ const systemctl: Token = { label: 'systemctl', kind: 'command' };
 const nginx: Token = { label: 'nginx', kind: 'target' };
 const apache2: Token = { label: 'apache2', kind: 'target' };
 
+function simpleQuestion(title: string, mission: string, hint: string, command: string): QuestionDef {
+  const tokens: Token[] = command ? command.split(' ').map((label, index) => ({
+    label, kind: (index === 0 ? 'base' : index === 1 ? 'command' : 'target'),
+  })) : [];
+  return { title, mission, hint, initialTokens: tokens.slice(0, 1), palette: tokens.slice(1),
+    initialLog: [], initialState: { active: false, enabled: false, checkedEnabled: false }, isSolved: () => false };
+}
+
 const questionsByLesson: Record<string, Record<number, QuestionDef>> = {
   'web-server': {
+    1: simpleQuestion('aptを更新しよう', 'Ubuntuのパッケージ一覧を更新しよう。', 'sudo apt update', 'sudo apt update'),
+    2: simpleQuestion('nginxをインストールしよう', 'aptでnginxをインストールしよう。', 'sudo apt install -y nginx', 'sudo apt install -y nginx'),
+    3: simpleQuestion('バージョンを確認しよう', 'インストールされたnginxのバージョンを表示しよう。', 'nginx -v', 'nginx -v'),
     4: {
       title: 'nginxを起動しよう',
       mission: 'nginxを起動して、サーバーを再起動しても自動で立ち上がるようにしよう。',
@@ -79,6 +90,12 @@ const questionsByLesson: Record<string, Record<number, QuestionDef>> = {
       initialState: { active: true, enabled: true, checkedEnabled: false },
       isSolved: (state) => state.checkedEnabled,
     },
+    6: simpleQuestion('index.htmlを作ろう', 'ページ本文を書いて、VMにindex.htmlを保存しよう。', '入力した本文からHTMLを作成します。', ''),
+    7: simpleQuestion('公開フォルダに置こう', '作ったページをnginxの公開フォルダにコピーしよう。', 'sudo cp index.html /var/www/html/', 'sudo cp index.html /var/www/html/'),
+    8: simpleQuestion('curlで確認しよう', 'VMの中から、公開したページの本文を取得しよう。', 'curl localhost', 'curl localhost'),
+    9: simpleQuestion('ステータスコードを読もう', 'HTTPヘッダーを表示し、ステータスコードを確認しよう。', 'curl -I localhost', 'curl -I localhost'),
+    10: simpleQuestion('IPアドレスを調べよう', '演習VMのネットワークインターフェースを確認しよう。', 'ip a', 'ip a'),
+    11: simpleQuestion('スマホで開こう', 'VMから取得したページをスマホで開き、表示を確認しよう。', 'スマホ用リンクを同じアカウントで開きます。', ''),
   },
 };
 

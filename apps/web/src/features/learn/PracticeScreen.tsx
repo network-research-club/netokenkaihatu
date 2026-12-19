@@ -1,4 +1,4 @@
-import type { NginxObservedState } from '@server-assistant/shared';
+import { PRACTICE_PAGE_MAX_BYTES, WEB_PRACTICE_STEPS, type NginxObservedState } from '@server-assistant/shared';
 import { PracticeSession } from './livePractice';
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from 'react';
 import {
@@ -44,6 +44,7 @@ export type AfterClear = 'next' | 'detail';
 
 export function PracticeScreen({
   live,
+  session,
   lesson,
   questionNumber,
   question,
@@ -52,6 +53,7 @@ export function PracticeScreen({
   onSolved,
 }: {
   live: boolean;
+  session: PracticeSession;
   lesson: LessonMock;
   questionNumber: number;
   question: QuestionDef;
@@ -86,25 +88,37 @@ export function PracticeScreen({
   const [typed, setTyped] = useState('');
   const [clearSheetOpen, setClearSheetOpen] = useState(false);
   const terminalRef = useRef<HTMLDivElement>(null);
-  const [session] = useState(() => new PracticeSession());
   const [busy, setBusy] = useState('');
-  const [vmReady, setVmReady] = useState(false);
+  const [vmReady, setVmReady] = useState(session.ready);
+  const [completed, setCompleted] = useState(false);
+  const [pageText, setPageText] = useState('');
+  const [previewJobId, setPreviewJobId] = useState('');
   const closing = useRef(false);
-  const [observed, setObserved] = useState<NginxObservedState>({ active: null, enabled: null });
+  const [observed, setObserved] = useState<NginxObservedState>(session.observed);
   const currentState = live ? observed : nginx;
-  const solved = live ? observed.active === true && observed.enabled === true : question.isSolved(nginx);
+  const commandQuestion = questionNumber !== 6 && questionNumber !== 11;
+  const solved = completed || (!live && question.isSolved(nginx));
+  const previewUrl = new URL(window.location.href);
+  previewUrl.hash = '';
+  previewUrl.search = '';
+  if (previewJobId) previewUrl.searchParams.set('practicePreview', previewJobId);
+
+  function clearQuestion() {
+    setCompleted(true);
+    setClearSheetOpen(true);
+  }
 
   async function prepareVm() {
     if (busy || closing.current) return;
     setBusy('VMを準備しています');
     try {
-      const report = await session.prepare(setBusy);
+      const report = await session.prepare(questionNumber, setBusy);
       setVmReady(true);
       setObserved(report.result?.observedState?.nginx ?? { active: null, enabled: null });
       setLog(old => [...old,
         ...(report.result?.stdout ? [{ text: report.result.stdout, tone: 'output' as const }] : []),
         ...(report.result?.stderr ? [{ text: report.result.stderr, tone: 'muted' as const }] : []),
-        { text: 'VMの準備完了 · nginx停止・自動起動無効を実機で確認しました', tone: 'success' },
+        { text: '実機VMの準備が完了しました', tone: 'success' },
       ]);
     } catch (error) {
       setLog(old => [...old, { text: error instanceof Error ? error.message : 'VM準備を確認できません', tone: 'error' }]);
@@ -118,6 +132,7 @@ export function PracticeScreen({
       return;
     }
     if (live) {
+      if (closing.current) return;
       closing.current = true;
       try {
         setBusy('VMを返却しています');
@@ -134,12 +149,12 @@ export function PracticeScreen({
     next();
   }
 
-  async function submit(input: string) {
+  async function submit(input: string, text?: string) {
     setBusy('送信中');
     setObserved({ active: null, enabled: null });
     setLog(old => [...old, { text: input, tone: 'prompt' }]);
     try {
-      const { job, result } = await session.run(input, setBusy);
+      const { job, result } = await session.run(questionNumber, input, setBusy, text);
       const state = result?.observedState?.nginx ?? { active: null, enabled: null };
       setObserved(job.status === 'succeeded' ? state : { active: null, enabled: null });
       const lines: LogLine[] = [];
@@ -151,12 +166,26 @@ export function PracticeScreen({
       setLog(old => [...old, ...lines]);
       setTokens(question.initialTokens);
       setTyped('');
-      if (job.status === 'succeeded' && state.active === true && state.enabled === true) setClearSheetOpen(true);
+      if (job.status === 'succeeded' && result?.exitCode === 0) {
+        if (questionNumber === 11 && result.stdout && !result.outputTruncated) setPreviewJobId(job.id);
+        else if (questionNumber !== 11 && (questionNumber !== 4 || (state.active === true && state.enabled === true))) clearQuestion();
+      }
     } catch (error) {
       setLog(old => [...old, { text: error instanceof Error ? error.message : '結果未確認', tone: 'error' }]);
     } finally {
       if (!closing.current) setBusy('');
     }
+  }
+
+  async function confirmPreview() {
+    if (busy || !previewJobId) return;
+    setBusy('スマホでの確認結果を取得しています');
+    try {
+      if (await session.previewWasConfirmed(previewJobId)) clearQuestion();
+      else setLog(old => [...old, { text: 'リンク先の「表示を確認した」を押してから、確認結果を取得してください。', tone: 'muted' }]);
+    } catch (error) {
+      setLog(old => [...old, { text: error instanceof Error ? error.message : '表示確認を取得できません', tone: 'error' }]);
+    } finally { setBusy(''); }
   }
   // 復習や先の問を解いても進捗は増えない
   const solvedCount = lesson.solvedCount + (solved && questionNumber === lesson.solvedCount + 1 ? 1 : 0);
@@ -172,6 +201,14 @@ export function PracticeScreen({
   function execute(command: string) {
     if (!command.trim() || solved || busy || closing.current || (live && !vmReady)) return;
     if (live) return void submit(command.trim());
+    if (questionNumber !== 4 && questionNumber !== 5) {
+      if (WEB_PRACTICE_STEPS.some(step => step.question === questionNumber && step.command === command.trim())) {
+        setLog(old => [...old, { text: command.trim(), tone: 'prompt' },
+          { text: '模擬演習の入力を確認しました', tone: 'muted' }]);
+        clearQuestion();
+      } else setLog(old => [...old, { text: 'ミッションにあるコマンドを入力してください', tone: 'error' }]);
+      return;
+    }
     const result = runCommand(command, nginx);
     setLog((current) => [...current, { text: command.trim(), tone: 'prompt' }, ...result.lines]);
     setNginx(result.next);
@@ -379,7 +416,38 @@ export function PracticeScreen({
             </p>
           </div>
 
-          {keyboardMode ? (
+          {questionNumber === 6 && (
+            <div className="space-y-2 border-t border-slate-800 p-4 text-slate-200">
+              <label htmlFor="practice-page-text">index.html の本文</label>
+              <textarea id="practice-page-text" rows={3} value={pageText} maxLength={PRACTICE_PAGE_MAX_BYTES}
+                onChange={event => setPageText(event.target.value)} disabled={Boolean(busy) || solved}
+                className="block w-full rounded-md bg-slate-800 p-2" />
+              <button type="button" className="rounded-lg bg-green-700 px-4 py-2"
+                disabled={Boolean(busy) || solved || !pageText.trim() || new TextEncoder().encode(pageText).length > PRACTICE_PAGE_MAX_BYTES || (live && !vmReady)}
+                onClick={() => live ? void submit('nano index.html', pageText) : clearQuestion()}>
+                index.html を保存
+              </button>
+            </div>
+          )}
+          {questionNumber === 11 && (
+            <div className="space-y-2 border-t border-slate-800 p-4 text-sm text-slate-200">
+              {!previewJobId && <button type="button" className="rounded-lg bg-green-700 px-4 py-2"
+                disabled={Boolean(busy) || solved || (live && !vmReady)}
+                onClick={() => live ? void submit('スマホ用リンクを作る') : clearQuestion()}>
+                {live ? 'スマホ用リンクを作る' : '模擬演習を完了'}
+              </button>}
+              {previewJobId && <>
+                <a href={previewUrl.href} target="_blank" rel="noopener noreferrer" className="block break-all text-cyan-300 underline">{previewUrl.href}</a>
+                <p>スマホで同じアカウントにログインして開き、表示を確認してください。</p>
+                {['localhost', '127.0.0.1', '[::1]'].includes(previewUrl.hostname) &&
+                  <p>スマホでは、リンクの localhost をスマホから到達できるフロントのアドレスに変更してください。</p>}
+                <button type="button" onClick={() => void confirmPreview()} disabled={Boolean(busy) || solved}
+                  className="rounded-lg bg-green-700 px-4 py-2">確認結果を取得</button>
+              </>}
+            </div>
+          )}
+
+          {commandQuestion && (keyboardMode ? (
             <form
               onSubmit={handleTypedSubmit}
               className="flex items-center gap-2 border-t border-slate-800 bg-[#111b33] px-4 py-2.5"
@@ -428,9 +496,9 @@ export function PracticeScreen({
                   ))}
               </div>
             </>
-          )}
+          ))}
 
-          <div className="flex gap-2 px-4 pb-5 pt-2">
+          {commandQuestion && <div className="flex gap-2 px-4 pb-5 pt-2">
             <button
               type="button"
               onClick={() => setKeyboardMode((current) => !current)}
@@ -456,7 +524,7 @@ export function PracticeScreen({
             >
               {busy ? '処理中…' : '実行 ▶'}
             </button>
-          </div>
+          </div>}
         </div>
 
         {clearSheetOpen && (
@@ -464,7 +532,7 @@ export function PracticeScreen({
             questionNumber={questionNumber}
             isLastQuestion={isLastQuestion}
             hasNextQuestion={hasNextQuestion}
-            onNext={() => void leave(() => onSolved('next'))}
+            onNext={() => { if (!busy && !closing.current) onSolved('next'); }}
             onDetail={() => void leave(() => onSolved('detail'))}
             onClose={() => setClearSheetOpen(false)}
           />

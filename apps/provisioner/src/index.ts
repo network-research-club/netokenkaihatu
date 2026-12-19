@@ -344,6 +344,7 @@ chmod 0755 /usr/local/sbin/server-assistant-nginx-install
 cat > /etc/sudoers.d/server-assistant-nginx <<'SUDOERS'
 sa-worker ALL=(root) NOPASSWD: /usr/local/sbin/server-assistant-nginx-install
 sa-worker ALL=(root) NOPASSWD: /usr/local/sbin/server-assistant-nginx-lesson prepare, /usr/local/sbin/server-assistant-nginx-lesson start, /usr/local/sbin/server-assistant-nginx-lesson enable, /usr/local/sbin/server-assistant-nginx-lesson enable-now
+sa-worker ALL=(root) NOPASSWD: /usr/local/sbin/server-assistant-nginx-lesson reset, /usr/local/sbin/server-assistant-nginx-lesson apt-update, /usr/local/sbin/server-assistant-nginx-lesson install, /usr/local/sbin/server-assistant-nginx-lesson publish
 SUDOERS
 chown root:root /etc/sudoers.d/server-assistant-nginx
 chmod 0440 /etc/sudoers.d/server-assistant-nginx

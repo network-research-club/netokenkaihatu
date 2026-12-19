@@ -1,5 +1,52 @@
 # 練習画面と実VMの接続
 
+## 全11問版
+
+ログイン後の「Webサーバー構築」は問1〜11を実機で行えます。「次の問へ」では同じVMを使い、レッスン詳細へ戻ると返却します。再開時は選んだ問に必要なNginxの状態と、自分が実機に保存した直近のページ本文を復元します。問6の入力は200バイトまでの本文で、VM上にHTMLとして保存されます。
+
+1. 既存の学習API・ワーカー・VM連携のマイグレーションが適用済みの開発DBに、`202612190002_web_server_course.sql` を追加で適用します。
+2. PVEではプロビジョナーの最新版をビルドし、`apps/provisioner/dist/index.js` と `ops/server-assistant-nginx-lesson` を通常の配置先に更新してサービスを再起動します。VMはプロビジョナー経由で停止状態から起動させます。起動時にゲスト内の固定ヘルパーが更新されます。
+3. `LEARNER_VM_ENABLED=true` を指定した環境でメイン画面、APIとSSHワーカーを起動します。認証と既存の利用許可リストを使います。
+4. 問11は実機のNginxから取得したHTMLを、同じアカウントでログインしたスマホに表示します。スマホから到達できるフロントと同一オリジンの `/api` を用意してください。PCは `localhost` から演習を進められます。スマホ用リンクのホストはスマホから到達可能なフロントに置き換えます。スマホで「表示を確認した」を押し、元の問11で「確認結果を取得」を押します。
+
+問11で配信するのは、認証済みの所有者が取得したVMのHTTP応答です。VMのポート公開は不要です。ページ作成、配置、HTTP確認は固定のSSH操作で、受け取った本文をシェルとして実行しません。
+
+### PVEへ配備ファイルを転送したあと
+
+`web-practice-pve.tgz` をPVEの `/root/` に送信し、稼働中の演習が終了してから以下を実行します。チェックサムは配布時に提示された値を使います。
+
+```bash
+(
+  set -eu
+  cd /root
+  printf '%s  %s\n' '<配布時のSHA-256>' 'web-practice-pve.tgz' | sha256sum -c -
+  stage=$(mktemp -d /tmp/sa-web-practice.XXXXXX)
+  tar -xzf web-practice-pve.tgz -C "$stage"
+  /opt/node-v22/bin/node --check "$stage/apps/provisioner/dist/index.js"
+  sh -n "$stage/ops/server-assistant-nginx-lesson"
+  base=/opt/server-assistant
+  backup=$(mktemp -d "$base/web-practice-backup.XXXXXX")
+  cp -a "$base/apps/provisioner/dist/index.js" "$base/ops/server-assistant-nginx-lesson" "$backup/"
+  install -m 0755 "$stage/ops/server-assistant-nginx-lesson" "$base/ops/"
+  install -m 0644 "$stage/apps/provisioner/dist/index.js" "$base/apps/provisioner/dist/"
+  systemctl restart server-assistant-provisioner.service
+  systemctl is-active server-assistant-provisioner.service
+)
+```
+
+ローカルでは、起動済みの同じポートの開発サーバーを終了してから、Git Bashのターミナルを2つ使います。
+
+```bash
+npm run build -w @server-assistant/shared
+LEARNER_VM_ENABLED=true npm run dev:ssh-test
+```
+
+```bash
+npm run dev -w @server-assistant/web -- --strictPort
+```
+
+以下は問4だけを接続した時点の配備・実機確認記録です。
+
 対象はログイン後の「Webサーバー・問4」です。友達の画面構成を保ち、`VMを準備する` → VM確保／自動作成または再起動 → Nginxの演習準備 → コマンド実行 → 実際の出力・状態表示 → 終了時のVM停止、の順に動きます。
 
 問5とログインなしのプレビューは引き続き模擬演習です。問4では準備前・観測失敗時の状態を未確認として表示し、成功判定は実ジョブの成功とNginxの実観測に限ります。
