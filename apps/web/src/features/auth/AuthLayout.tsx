@@ -7,12 +7,15 @@ import type { ReactNode } from 'react';
 export function AuthLayout({
   title,
   command,
+  terminal,
   lead,
   children,
 }: {
   title: string;
   /** ターミナル行に出すコマンド。画面ごとに変える */
   command: string;
+  /** ターミナルの表示を差し替えるとき（コマンドを打ち込む演出つき）。あれば command の代わりに出す */
+  terminal?: ReactNode;
   lead: string;
   children: ReactNode;
 }) {
@@ -28,12 +31,21 @@ export function AuthLayout({
             <span className="text-sm font-bold text-slate-300">server assistant</span>
           </div>
           <h1 className="mt-7 text-[26px] font-extrabold leading-tight text-white">{title}</h1>
-          <p className="mt-3 flex items-center gap-2 font-mono text-[13px]">
-            <span className="text-green-400">$</span>
-            <span className="truncate">{command}</span>
-            <span className="inline-block h-4 w-2 shrink-0 animate-pulse bg-slate-200" />
-          </p>
-          <p className="mt-3 text-sm leading-6 text-slate-400">{lead}</p>
+          {terminal ? (
+            <>
+              <p className="mt-3 text-sm leading-6 text-slate-400">{lead}</p>
+              {terminal}
+            </>
+          ) : (
+            <>
+              <p className="mt-3 flex items-center gap-2 font-mono text-[13px]">
+                <span className="text-green-400">$</span>
+                <span className="truncate">{command}</span>
+                <span className="inline-block h-4 w-2 shrink-0 animate-pulse bg-slate-200" />
+              </p>
+              <p className="mt-3 text-sm leading-6 text-slate-400">{lead}</p>
+            </>
+          )}
         </header>
 
         <div className="-mt-5 rounded-t-3xl bg-slate-50 px-4 pb-[max(2rem,env(safe-area-inset-bottom))] pt-5">{children}</div>

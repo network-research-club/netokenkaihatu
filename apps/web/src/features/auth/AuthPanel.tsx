@@ -1,8 +1,34 @@
 import { useState, type FormEvent } from 'react';
 import { supabase } from '../../lib/supabase';
+import { useAuthTerminal } from './AuthTerminal';
 import { AuthLayout, AuthMessage, authCardClass, authInputClass, authLabelClass, authSubmitClass } from './AuthLayout';
 
 type AuthMode = 'sign-in' | 'sign-up' | 'forgot-password';
+
+const commands: Record<AuthMode, string> = {
+  'sign-in': 'ssh you@server-assistant',
+  'sign-up': 'sudo adduser you',
+  'forgot-password': 'passwd --reset',
+};
+
+/** ボタンを押したときにターミナルに出す、実行中・成功・失敗の行 */
+const outputs: Record<AuthMode, { running: string; success: string; failure: string }> = {
+  'sign-in': {
+    running: 'Connecting to server-assistant ...',
+    success: 'Connected. ようこそ！',
+    failure: 'Permission denied (password).',
+  },
+  'sign-up': {
+    running: "Adding user `you' ...",
+    success: 'Done.',
+    failure: 'adduser: アカウントを作成できませんでした',
+  },
+  'forgot-password': {
+    running: 'Sending reset link ...',
+    success: 'Sent.',
+    failure: 'passwd: 再設定メールを送れませんでした',
+  },
+};
 
 interface AuthPanelProps {
   configured: boolean;
@@ -18,13 +44,18 @@ export function AuthPanel({ configured, onOpenPreview }: AuthPanelProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [isError, setIsError] = useState(false);
+  const terminal = useAuthTerminal(commands['sign-in']);
 
   function changeMode(nextMode: AuthMode) {
-    setMode(nextMode);
-    setMessage(null);
-    setIsError(false);
-    setPassword('');
-    setPasswordConfirmation('');
+    if (terminal.animating || isSubmitting) return;
+    // ^C で今のコマンドを止め、clear してから次のコマンドを打ち込み、打ち終えたら画面を切り替える
+    void terminal.switchTo(commands[nextMode], () => {
+      setMode(nextMode);
+      setMessage(null);
+      setIsError(false);
+      setPassword('');
+      setPasswordConfirmation('');
+    });
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -33,6 +64,8 @@ export function AuthPanel({ configured, onOpenPreview }: AuthPanelProps) {
     setIsError(false);
 
     if (!supabase) {
+      terminal.run(outputs[mode].running);
+      terminal.finish('ssh: connect to host server-assistant port 22: Connection refused', 'error', commands[mode]);
       setIsError(true);
       setMessage('Supabaseの接続情報がまだ設定されていません。');
       return;
@@ -45,11 +78,14 @@ export function AuthPanel({ configured, onOpenPreview }: AuthPanelProps) {
     }
 
     setIsSubmitting(true);
+    // ボタンを押すと、上のコマンドが実行された風に出力が流れる
+    terminal.run(outputs[mode].running);
 
     try {
       if (mode === 'sign-in') {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
+        terminal.finish(outputs[mode].success, 'success', commands[mode]);
         return;
       }
 
@@ -64,6 +100,7 @@ export function AuthPanel({ configured, onOpenPreview }: AuthPanelProps) {
         });
         if (error) throw error;
 
+        terminal.finish(data.session ? outputs[mode].success : `${outputs[mode].success} 確認メールを送りました。`, 'success', commands[mode]);
         if (!data.session) {
           setMessage('確認メールを送信しました。メール内のリンクを開いて登録を完了してください。');
         }
@@ -74,8 +111,10 @@ export function AuthPanel({ configured, onOpenPreview }: AuthPanelProps) {
         redirectTo: window.location.origin,
       });
       if (error) throw error;
+      terminal.finish(outputs[mode].success, 'success', commands[mode]);
       setMessage('再設定メールを送信しました。メール内のリンクを開いてください。');
     } catch {
+      terminal.finish(outputs[mode].failure, 'error', commands[mode]);
       setIsError(true);
       setMessage(
         mode === 'sign-in'
@@ -97,7 +136,8 @@ export function AuthPanel({ configured, onOpenPreview }: AuthPanelProps) {
   return (
     <AuthLayout
       title={title}
-      command={mode === 'sign-in' ? 'ssh you@server-assistant' : mode === 'sign-up' ? 'sudo adduser you' : 'passwd --reset'}
+      command={commands[mode]}
+      terminal={terminal.view}
       lead={
         mode === 'sign-in'
           ? '保存した進捗と、あなた専用の学習セッションへ接続します。'
@@ -174,7 +214,7 @@ export function AuthPanel({ configured, onOpenPreview }: AuthPanelProps) {
 
         {message && <AuthMessage tone={isError ? 'error' : 'info'}>{message}</AuthMessage>}
 
-        <button type="submit" disabled={isSubmitting || !configured} className={`mt-1 ${authSubmitClass}`}>
+        <button type="submit" disabled={isSubmitting || !configured || terminal.animating} className={`mt-1 ${authSubmitClass}`}>
           {isSubmitting
             ? '処理中...'
             : mode === 'sign-in'
@@ -187,15 +227,15 @@ export function AuthPanel({ configured, onOpenPreview }: AuthPanelProps) {
         <div className="mt-4 flex items-center justify-between text-[13px]">
           {mode === 'sign-in' ? (
             <>
-              <button type="button" onClick={() => changeMode('sign-up')} className="font-bold text-blue-700">
+              <button type="button" onClick={() => changeMode('sign-up')} disabled={terminal.animating} className="font-bold text-blue-700">
                 新規登録
               </button>
-              <button type="button" onClick={() => changeMode('forgot-password')} className="text-slate-500">
+              <button type="button" onClick={() => changeMode('forgot-password')} disabled={terminal.animating} className="text-slate-500">
                 パスワードを忘れた
               </button>
             </>
           ) : (
-            <button type="button" onClick={() => changeMode('sign-in')} className="font-bold text-blue-700">
+            <button type="button" onClick={() => changeMode('sign-in')} disabled={terminal.animating} className="font-bold text-blue-700">
               ← ログインへ戻る
             </button>
           )}
