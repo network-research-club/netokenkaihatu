@@ -1,4 +1,4 @@
-import { WEB_PRACTICE_STEPS, type CommandJob, type LearningSession, type NginxObservedState, type WorkerJobResult } from '@server-assistant/shared';
+import { WEB_PRACTICE_STEPS, matchesWebPracticeCommand, type CommandJob, type LearningSession, type NginxObservedState, type WorkerJobResult } from '@server-assistant/shared';
 import { supabase } from '../../lib/supabase';
 
 const errors: Record<string, string> = {
@@ -90,15 +90,15 @@ export class PracticeSession {
 
   async run(question: number, input: string, notify: (message: string) => void, pageText?: string) {
     if (!this.ready) throw new Error('先に「VMを準備する」を押してください');
-    const step = WEB_PRACTICE_STEPS.find(candidate => candidate.question === question && candidate.command === input);
+    const step = WEB_PRACTICE_STEPS.find(candidate => candidate.question === question && matchesWebPracticeCommand(candidate, input));
     if (!step) throw new Error('この問のミッションにあるコマンドを入力してください');
-    const key = JSON.stringify([step.id, input, pageText]);
+    const key = JSON.stringify([step.id, step.command, pageText]);
     if (this.pending && this.pending.key !== key) throw new Error('前と同じ入力で受付状況を確認してください');
     this.pending ??= { key, requestId: crypto.randomUUID() };
     if (!this.pending.jobId) {
       notify('コマンドを送信しています');
       const { job } = await api<{ job: CommandJob }>('/sessions/' + this.id + '/jobs', this.controller.signal, {
-        stepId: step.id, input, requestId: this.pending.requestId,
+        stepId: step.id, input: step.command, requestId: this.pending.requestId,
         ...(pageText === undefined ? {} : { pageText }),
       });
       this.pending.jobId = job.id;
