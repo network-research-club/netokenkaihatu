@@ -5,6 +5,17 @@ export interface NginxObservedState {
   enabled: boolean | null;
 }
 
+export interface PracticeFileState {
+  nginxConfig: boolean | null;
+  draftPage: boolean | null;
+  publishedPage: boolean | null;
+}
+
+export interface PracticeObservedState {
+  nginx: NginxObservedState;
+  files?: PracticeFileState;
+}
+
 export interface WorkerClaimRequest {
   claimId: string;
 }

@@ -262,10 +262,16 @@ function parseCompletion(value: unknown): WorkerCompletionRequest {
     throw new ApiError(400, 'Invalid error code');
   }
 
-  const nginx = (input.observedState as WorkerCompletionRequest['observedState'])?.nginx;
+  const { nginx, files } = (input.observedState as WorkerCompletionRequest['observedState']) ?? {};
+  const observationValues = [true, false, null];
   if (input.observedState !== undefined && (!nginx
-    || ![true, false, null].includes(nginx.active) || ![true, false, null].includes(nginx.enabled))) {
+    || !observationValues.includes(nginx.active) || !observationValues.includes(nginx.enabled))) {
     throw new ApiError(400, 'Invalid observed state');
+  }
+  if (files !== undefined && (!files || ![
+    files.nginxConfig, files.draftPage, files.publishedPage,
+  ].every(value => observationValues.includes(value)))) {
+    throw new ApiError(400, 'Invalid practice file state');
   }
 
   return {
@@ -276,7 +282,12 @@ function parseCompletion(value: unknown): WorkerCompletionRequest {
     outputTruncated: input.outputTruncated,
     durationMs: input.durationMs as number,
     ...(typeof input.errorCode === 'string' ? { errorCode: input.errorCode } : {}),
-    ...(nginx ? { observedState: { nginx: { active: nginx.active, enabled: nginx.enabled } } } : {}),
+    ...(nginx ? { observedState: {
+      nginx: { active: nginx.active, enabled: nginx.enabled },
+      ...(files && { files: {
+        nginxConfig: files.nginxConfig, draftPage: files.draftPage, publishedPage: files.publishedPage,
+      } }),
+    } } : {}),
   };
 }
 

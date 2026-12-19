@@ -163,7 +163,16 @@ learnerRoutes.get('/sessions/:id', requireAuth, async (request: AuthenticatedReq
     .eq('id', id).eq('user_id', userId).maybeSingle();
   if (error) return databaseError(response, error);
   if (!data) return fail(response, 404, 'SESSION_NOT_FOUND');
-  return response.json({ session: sessionView(data) });
+  const session = sessionView(data);
+  if (request.query.include !== 'map' || session.lessonId !== 'intro-web-server') return response.json({ session });
+
+  const latest = await db.from('command_jobs').select('command_results!inner(observed_state)')
+    .eq('learning_session_id', id).eq('user_id', userId)
+    .order('completed_at', { ascending: false }).limit(1).maybeSingle();
+  if (latest.error) return databaseError(response, latest.error);
+  const results = latest.data?.command_results;
+  const result = Array.isArray(results) ? results[0] : results;
+  return response.json({ session, observedState: result?.observed_state ?? null });
 });
 
 learnerRoutes.post('/sessions/:id/jobs', requireAuth, async (request: AuthenticatedRequest, response) => {

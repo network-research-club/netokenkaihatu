@@ -1,4 +1,4 @@
-import { WEB_PRACTICE_STEPS, matchesWebPracticeCommand, type CommandJob, type LearningSession, type NginxObservedState, type WorkerJobResult } from '@server-assistant/shared';
+import { WEB_PRACTICE_STEPS, matchesWebPracticeCommand, type CommandJob, type LearningSession, type PracticeObservedState, type WorkerJobResult } from '@server-assistant/shared';
 import { supabase } from '../../lib/supabase';
 
 const errors: Record<string, string> = {
@@ -41,15 +41,17 @@ type SessionResponse = { session: LearningSession };
 type Report = {
   job: CommandJob & { errorCode?: string };
   result: (Pick<WorkerJobResult, 'stdout' | 'stderr' | 'exitCode' | 'outputTruncated'> & {
-    observedState: (WorkerJobResult['observedState'] & { previewOpened?: boolean }) | null;
+    observedState: (PracticeObservedState & { previewOpened?: boolean }) | null;
   }) | null;
 };
 const wait = () => new Promise(resolve => setTimeout(resolve, 1500));
 
+export const unobservedPracticeState: PracticeObservedState = { nginx: { active: null, enabled: null } };
+
 export class PracticeSession {
   private id = '';
   ready = false;
-  observed: NginxObservedState = { active: null, enabled: null };
+  observed = unobservedPracticeState;
   private connecting?: Promise<void>;
   private reserving?: Promise<void>;
   private preparing?: Promise<Report>;
@@ -116,12 +118,19 @@ export class PracticeSession {
     notify('演習環境を準備しています');
     const { job } = await api<{ job: CommandJob }>('/sessions/' + this.id + '/prepare', signal, { question });
     const report = await this.poll(job.id, 6 * 60_000);
-    const nginx = report.result?.observedState?.nginx;
     if (report.job.status !== 'succeeded' || report.result?.exitCode !== 0) {
       throw new Error([report.result?.stderr, report.job.errorCode, '演習の初期化を確認できません。演習を終了してやり直してください'].filter(Boolean).join('\n'));
     }
+    if (job.status === 'succeeded') {
+      // The preparation result can predate commands executed before reloading the screen.
+      const latest = await api<SessionResponse & { observedState?: PracticeObservedState | null }>(
+        '/sessions/' + this.id + '?include=map', signal,
+      ).catch(() => null);
+      this.observed = latest?.observedState ?? unobservedPracticeState;
+    } else {
+      this.observed = report.result?.observedState ?? unobservedPracticeState;
+    }
     this.ready = true;
-    if (nginx) this.observed = nginx;
     return report;
   }
 
@@ -142,8 +151,7 @@ export class PracticeSession {
     }
     notify('実行結果を待っています');
     const report = await this.poll(this.pending.jobId, question <= 2 ? 6 * 60_000 : 60_000);
-    const observed = report.result?.observedState?.nginx;
-    if (observed) this.observed = observed;
+    this.observed = report.result?.observedState ?? unobservedPracticeState;
     this.pending = undefined;
     return report;
   }
