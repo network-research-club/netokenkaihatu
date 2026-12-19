@@ -106,6 +106,23 @@ export function AuthPanel({ configured, onOpenPreview }: AuthPanelProps) {
             : '登録済みのメールアドレスへ再設定リンクを送信します。'
       }
     >
+      {/* 開発モードの案内は、下端の入力欄より上に出す */}
+      {!configured && (
+        <section className="mb-4 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+          <p className="text-xs font-bold text-amber-700">開発モード</p>
+          <p className="mt-1.5 text-sm leading-6 text-slate-600">
+            Supabase未設定のため認証送信は無効です。現在のUIはローカルプレビューできます。
+          </p>
+          <button
+            type="button"
+            onClick={onOpenPreview}
+            className="mt-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-bold text-slate-700 active:bg-slate-100"
+          >
+            ダッシュボードをプレビュー
+          </button>
+        </section>
+      )}
+
       <form onSubmit={(event) => void handleSubmit(event)} className={authCardClass}>
         {mode === 'sign-up' && (
           <AuthField
@@ -185,21 +202,6 @@ export function AuthPanel({ configured, onOpenPreview }: AuthPanelProps) {
         </div>
       </form>
 
-      {!configured && (
-        <section className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-4">
-          <p className="text-xs font-bold text-amber-700">開発モード</p>
-          <p className="mt-1.5 text-sm leading-6 text-slate-600">
-            Supabase未設定のため認証送信は無効です。現在のUIはローカルプレビューできます。
-          </p>
-          <button
-            type="button"
-            onClick={onOpenPreview}
-            className="mt-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-bold text-slate-700 active:bg-slate-100"
-          >
-            ダッシュボードをプレビュー
-          </button>
-        </section>
-      )}
     </AuthLayout>
   );
 }

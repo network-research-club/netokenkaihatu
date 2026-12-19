@@ -19,7 +19,8 @@ export function AuthLayout({
   return (
     <main className="min-h-dvh bg-slate-50 text-slate-900">
       <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col">
-        <header className="bg-[#0b1220] px-5 pb-11 pt-8 text-slate-200">
+        {/* ターミナルの部分が伸びて、入力のシートを画面の下端に寄せる（親指で届きやすく、画面を切り替えても位置がぶれない） */}
+        <header className="flex-1 bg-[#0b1220] px-5 pb-11 pt-8 text-slate-200">
           <div className="flex items-center gap-2.5">
             <span className="grid size-9 place-items-center rounded-xl bg-blue-700 font-mono text-sm font-bold text-white">
               &gt;_
@@ -35,7 +36,7 @@ export function AuthLayout({
           <p className="mt-3 text-sm leading-6 text-slate-400">{lead}</p>
         </header>
 
-        <div className="-mt-5 flex-1 rounded-t-3xl bg-slate-50 px-4 pb-8 pt-5">{children}</div>
+        <div className="-mt-5 rounded-t-3xl bg-slate-50 px-4 pb-[max(2rem,env(safe-area-inset-bottom))] pt-5">{children}</div>
       </div>
     </main>
   );
