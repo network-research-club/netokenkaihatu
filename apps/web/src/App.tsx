@@ -43,7 +43,8 @@ export function App() {
       return;
     }
 
-    await supabase?.auth.signOut();
+    const result = await supabase?.auth.signOut();
+    if (result?.error) throw result.error;
   }
 
   if (!authReady) {
@@ -70,7 +71,7 @@ export function App() {
       key={isPreview ? "preview" : session?.user.id}
       live={Boolean(session) && !isPreview}
       accountLabel={isPreview ? 'ローカルプレビュー（ログインなし）' : (session?.user.email ?? '')}
-      onSignOut={() => void handleSignOut()}
+      onSignOut={handleSignOut}
     />
   );
 }
