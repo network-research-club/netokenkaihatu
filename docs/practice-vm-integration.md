@@ -6,7 +6,7 @@
 
 1. 既存の学習API・ワーカー・VM連携のマイグレーションが適用済みの開発DBに、`202612190002_web_server_course.sql` を追加で適用します。
 2. PVEではプロビジョナーの最新版をビルドし、`apps/provisioner/dist/index.js` と `ops/server-assistant-nginx-lesson` を通常の配置先に更新してサービスを再起動します。VMはプロビジョナー経由で停止状態から起動させます。起動時にゲスト内の固定ヘルパーが更新されます。
-3. `LEARNER_VM_ENABLED=true` を指定した環境でメイン画面、APIとSSHワーカーを起動します。認証と既存の利用許可リストを使います。
+3. `LEARNER_VM_ENABLED=true` を指定した環境でメイン画面、APIとSSHワーカーを起動します。Supabase認証済みのユーザーが利用できます。利用者ごとのセッション所有権とVM容量制限は維持されます。
 4. 問11は実機のNginxから取得したHTMLを、同じアカウントでログインしたスマホに表示します。スマホから到達できるフロントと同一オリジンの `/api` を用意してください。PCは `localhost` から演習を進められます。スマホ用リンクのホストはスマホから到達可能なフロントに置き換えます。スマホで「表示を確認した」を押し、元の問11で「確認結果を取得」を押します。
 
 問11で配信するのは、認証済みの所有者が取得したVMのHTTP応答です。VMのポート公開は不要です。ページ作成、配置、HTTP確認は固定のSSH操作で、受け取った本文をシェルとして実行しません。
@@ -56,7 +56,7 @@ npm run dev -w @server-assistant/web -- --strictPort
 1. Supabaseの開発環境へ `supabase/migrations/202612190001_practice_vm_bridge.sql` を適用します。既存マイグレーションを再実行しないでください。
 2. プロビジョナーをビルドし、PVEへ `apps/provisioner/dist/` と `ops/server-assistant-nginx-lesson` を更新します。既存サービスを再起動します。
 3. 既存VMは停止中から再起動させます。更新したプロビジョナーが固定ヘルパーと専用sudo権限を配置します。実行中のVMへはこの変更は遡及しません。
-4. APIとSSHワーカーが動くPCの `.env` に `LEARNER_VM_ENABLED=true` を設定して再起動します。初期値はfalseです。`SSH_TEST_ALLOWED_USER_IDS` の許可リストを演習でも使用します。
+4. APIとSSHワーカーが動くPCの `.env` に `LEARNER_VM_ENABLED=true` を設定して再起動します。初期値はfalseです。`SSH_TEST_ALLOWED_USER_IDS` は開発用SSHテスト画面専用です。正式な学習画面はSupabase認証済みユーザーが利用できます。
 5. `npm ci`、`npm run build:ssh-test`、`npm run dev:ssh-test` でAPI・SSHワーカーを起動し、別ターミナルで `npm run dev -w @server-assistant/web` を実行します。
 
 新しい秘密値は不要です。既存のSupabase設定、`SSH_*`、`VM_PROVISION_LAB_HOST_NAME`、PVE側の`VM_PROVISIONER_*`設定を再利用します。ブラウザへ渡すのは従来どおり`VITE_SUPABASE_URL`と`VITE_SUPABASE_PUBLISHABLE_KEY`だけです。
