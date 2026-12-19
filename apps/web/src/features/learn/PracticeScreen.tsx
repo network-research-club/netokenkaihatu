@@ -1,4 +1,4 @@
-import { PRACTICE_PAGE_MAX_BYTES, WEB_PRACTICE_STEPS, type NginxObservedState } from '@server-assistant/shared';
+import { PRACTICE_PAGE_MAX_BYTES, WEB_PRACTICE_STEPS, matchesWebPracticeCommand, type NginxObservedState } from '@server-assistant/shared';
 import { PracticeSession } from './livePractice';
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from 'react';
 import {
@@ -203,14 +203,15 @@ export function PracticeScreen({
     if (!command.trim() || solved || busy || closing.current || (live && !vmReady)) return;
     if (live) return void submit(command.trim());
     if (questionNumber !== 4 && questionNumber !== 5) {
-      if (WEB_PRACTICE_STEPS.some(step => step.question === questionNumber && step.command === command.trim())) {
+      if (WEB_PRACTICE_STEPS.some(step => step.question === questionNumber && matchesWebPracticeCommand(step, command))) {
         setLog(old => [...old, { text: command.trim(), tone: 'prompt' },
           { text: '模擬演習の入力を確認しました', tone: 'muted' }]);
         clearQuestion();
       } else setLog(old => [...old, { text: 'ミッションにあるコマンドを入力してください', tone: 'error' }]);
       return;
     }
-    const result = runCommand(command, nginx);
+    const matched = WEB_PRACTICE_STEPS.find(step => step.question === questionNumber && matchesWebPracticeCommand(step, command));
+    const result = runCommand(matched?.command ?? command, nginx);
     setLog((current) => [...current, { text: command.trim(), tone: 'prompt' }, ...result.lines]);
     setNginx(result.next);
     setTokens(question.initialTokens);
