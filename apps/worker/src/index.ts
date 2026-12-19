@@ -1,5 +1,5 @@
 import {
-  type SshTestActionId,
+  type SshWorkerActionId,
   type WorkerClaimResponse,
   type WorkerCompletionRequest,
 } from '@server-assistant/shared';
@@ -23,7 +23,11 @@ const commandTimeout = Math.min(positiveNumber(process.env.SSH_COMMAND_TIMEOUT_M
 const installCommandTimeout = Math.min(positiveNumber(process.env.SSH_INSTALL_TIMEOUT_MS, 300_000), 300_000);
 const maxOutputBytes = 65_536;
 
-const commandByAction: Record<SshTestActionId, string> = {
+const commandByAction: Record<SshWorkerActionId, string> = {
+  'nginx.lesson-prepare': 'sudo -n /usr/local/sbin/server-assistant-nginx-lesson prepare',
+  'nginx.start': 'sudo -n /usr/local/sbin/server-assistant-nginx-lesson start',
+  'nginx.enable': 'sudo -n /usr/local/sbin/server-assistant-nginx-lesson enable',
+  'nginx.enable-now': 'sudo -n /usr/local/sbin/server-assistant-nginx-lesson enable-now',
   'identity.check-user': 'whoami',
   'identity.check-hostname': 'hostname',
   'filesystem.print-working-directory': 'pwd',
@@ -68,19 +72,34 @@ async function executeJob(job: NonNullable<WorkerClaimResponse['job']>): Promise
   if (!command) return failedCompletion(startedAt, 'ACTION_NOT_ALLOWED');
 
   const expectedFingerprint = job.target.hostFingerprint ?? fallbackFingerprint;
+  const sshConfig: ConnectConfig = {
+    host: job.target.host, port: job.target.port, username: job.target.username,
+    privateKey, readyTimeout: connectTimeout,
+    hostVerifier: (key: Buffer) => fingerprint(key) === expectedFingerprint.replace(/=+$/, ''),
+  };
   try {
     const result = await runSshCommand(
-      {
-        host: job.target.host,
-        port: job.target.port,
-        username: job.target.username,
-        privateKey,
-        readyTimeout: connectTimeout,
-        hostVerifier: (key: Buffer) => fingerprint(key) === expectedFingerprint,
-      },
+      sshConfig,
       command,
-      job.actionId === 'nginx.install-and-start' ? installCommandTimeout : commandTimeout,
+      ['nginx.install-and-start', 'nginx.lesson-prepare'].includes(job.actionId) ? installCommandTimeout : commandTimeout,
     );
+
+    let observedState: WorkerCompletionRequest['observedState'];
+    if (['nginx.lesson-prepare', 'nginx.start', 'nginx.enable', 'nginx.enable-now'].includes(job.actionId)) {
+      // Observe separately from stdout/stderr, so command output is never used as a fabricated status.
+      observedState = { nginx: { active: null, enabled: null } };
+      try {
+        const observed = await runSshCommand(sshConfig,
+          'systemctl is-active nginx; systemctl is-enabled nginx', commandTimeout);
+        if (!observed.timedOut && !observed.outputTruncated) {
+          const [active, enabled] = observed.stdout.trim().split(/\r?\n/);
+          observedState.nginx = {
+            active: active === 'active' ? true : ['inactive', 'failed'].includes(active ?? '') ? false : null,
+            enabled: enabled === 'enabled' ? true : enabled === 'disabled' ? false : null,
+          };
+        }
+      } catch { /* Preserve the command outcome; an unavailable observation remains unknown. */ }
+    }
 
     return {
       status: result.timedOut ? 'timed_out' : result.exitCode === 0 ? 'succeeded' : 'failed',
@@ -90,6 +109,7 @@ async function executeJob(job: NonNullable<WorkerClaimResponse['job']>): Promise
       outputTruncated: result.outputTruncated,
       durationMs: Math.min(Date.now() - startedAt, 300_000),
       ...(result.timedOut ? { errorCode: 'COMMAND_TIMEOUT' } : {}),
+      ...(observedState ? { observedState } : {}),
     };
   } catch (error) {
     console.error(`SSH job ${job.id} failed`, error instanceof Error ? error.message : error);
@@ -195,7 +215,7 @@ function failedCompletion(startedAt: number, errorCode: string): WorkerCompletio
 
 function classifyError(error: unknown) {
   const message = error instanceof Error ? error.message.toLowerCase() : '';
-  if (message.includes('host verification failed')) return 'HOST_KEY_MISMATCH';
+  if (message.includes('host verification failed') || message.includes('verification failed')) return 'HOST_KEY_MISMATCH';
   if (message.includes('authentication')) return 'SSH_AUTH_FAILED';
   if (message.includes('timed out') || message.includes('timeout')) return 'SSH_CONNECT_TIMEOUT';
   if (message.includes('refused')) return 'SSH_CONNECTION_REFUSED';

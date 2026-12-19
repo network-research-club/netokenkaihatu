@@ -170,6 +170,7 @@ async function startExistingVm(vmid: number, guestIp: string) {
   await ensureVmNetworkAccess(vmid, guestIp);
   await run('/usr/sbin/qm', ['start', String(vmid)], 120_000);
   await waitForBootstrapSsh(guestIp);
+  await bootstrapWorkerAccount(guestIp);
   await run('/usr/bin/systemctl', ['enable', '--now', tunnelServiceName(vmid)], 60_000);
 }
 
@@ -319,12 +320,17 @@ async function bootstrapWorkerAccount(ip: string) {
     throw new ProvisioningError('INVALID_WORKER_PUBLIC_KEY');
   }
   const encodedKey = Buffer.from(workerPublicKey).toString('base64');
+  const lessonHelper = await readFile(new URL('../../../ops/server-assistant-nginx-lesson', import.meta.url), 'utf8');
+  const encodedHelper = Buffer.from(lessonHelper).toString('base64');
   const script = `set -eu
 id sa-worker >/dev/null 2>&1 || useradd --create-home --shell /bin/bash sa-worker
 install -d -o sa-worker -g sa-worker -m 0700 /home/sa-worker/.ssh
 printf '%s' '${encodedKey}' | base64 -d > /home/sa-worker/.ssh/authorized_keys
 chown sa-worker:sa-worker /home/sa-worker/.ssh/authorized_keys
 chmod 0600 /home/sa-worker/.ssh/authorized_keys
+printf '%s' '${encodedHelper}' | base64 -d > /usr/local/sbin/server-assistant-nginx-lesson
+chown root:root /usr/local/sbin/server-assistant-nginx-lesson
+chmod 0755 /usr/local/sbin/server-assistant-nginx-lesson
 cat > /usr/local/sbin/server-assistant-nginx-install <<'SCRIPT'
 #!/bin/sh
 set -eu
@@ -337,6 +343,7 @@ chown root:root /usr/local/sbin/server-assistant-nginx-install
 chmod 0755 /usr/local/sbin/server-assistant-nginx-install
 cat > /etc/sudoers.d/server-assistant-nginx <<'SUDOERS'
 sa-worker ALL=(root) NOPASSWD: /usr/local/sbin/server-assistant-nginx-install
+sa-worker ALL=(root) NOPASSWD: /usr/local/sbin/server-assistant-nginx-lesson prepare, /usr/local/sbin/server-assistant-nginx-lesson start, /usr/local/sbin/server-assistant-nginx-lesson enable, /usr/local/sbin/server-assistant-nginx-lesson enable-now
 SUDOERS
 chown root:root /etc/sudoers.d/server-assistant-nginx
 chmod 0440 /etc/sudoers.d/server-assistant-nginx

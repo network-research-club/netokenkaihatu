@@ -1,0 +1,2 @@
+# Preserve the Linux shebang when this file is packaged from Windows.
+ops/server-assistant-nginx-lesson text eol=lf

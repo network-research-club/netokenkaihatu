@@ -49,6 +49,14 @@ const webOrigins = (process.env.WEB_ORIGIN ?? 'http://localhost:5173,http://loca
 
 app.disable('x-powered-by');
 app.use(cors({ origin: webOrigins, credentials: true }));
+// Authenticate worker-specific payloads before the ordinary 16 KiB JSON parser.
+app.use('/api/worker', (request, response, next) => {
+  if (!request.header('x-worker-token') && request.header('authorization')) {
+    return workerRoutes(request, response, next);
+  }
+  next();
+});
+app.use('/api/worker/jobs/:jobId/complete', requireWorker, express.json({ limit: '256kb' }));
 app.use(express.json({ limit: '16kb' }));
 
 app.get('/api/health', (_request, response) => {
@@ -194,6 +202,8 @@ app.use((error: unknown, _request: Request, response: Response, _next: NextFunct
 });
 
 function requireWorker(request: Request, response: Response, next: NextFunction) {
+  // The legacy worker authenticates with Authorization; keep both contracts reachable.
+  if (!request.header('x-worker-token') && request.header('authorization')) return next('route');
   const expectedToken = process.env.SSH_WORKER_TOKEN?.trim();
   if (!expectedToken) {
     response.status(503).json({ error: 'Worker authentication is not configured' });
@@ -252,6 +262,12 @@ function parseCompletion(value: unknown): WorkerCompletionRequest {
     throw new ApiError(400, 'Invalid error code');
   }
 
+  const nginx = (input.observedState as WorkerCompletionRequest['observedState'])?.nginx;
+  if (input.observedState !== undefined && (!nginx
+    || ![true, false, null].includes(nginx.active) || ![true, false, null].includes(nginx.enabled))) {
+    throw new ApiError(400, 'Invalid observed state');
+  }
+
   return {
     status: input.status as WorkerCompletionRequest['status'],
     exitCode: input.exitCode as number | null,
@@ -260,6 +276,7 @@ function parseCompletion(value: unknown): WorkerCompletionRequest {
     outputTruncated: input.outputTruncated,
     durationMs: input.durationMs as number,
     ...(typeof input.errorCode === 'string' ? { errorCode: input.errorCode } : {}),
+    ...(nginx ? { observedState: { nginx: { active: nginx.active, enabled: nginx.enabled } } } : {}),
   };
 }
 

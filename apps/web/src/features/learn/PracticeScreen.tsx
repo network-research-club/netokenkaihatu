@@ -88,14 +88,32 @@ export function PracticeScreen({
   const terminalRef = useRef<HTMLDivElement>(null);
   const [session] = useState(() => new PracticeSession());
   const [busy, setBusy] = useState('');
+  const [vmReady, setVmReady] = useState(false);
   const closing = useRef(false);
   const [observed, setObserved] = useState<NginxObservedState>({ active: null, enabled: null });
   const currentState = live ? observed : nginx;
   const solved = live ? observed.active === true && observed.enabled === true : question.isSolved(nginx);
 
+  async function prepareVm() {
+    if (busy || closing.current) return;
+    setBusy('VMを準備しています');
+    try {
+      const report = await session.prepare(setBusy);
+      setVmReady(true);
+      setObserved(report.result?.observedState?.nginx ?? { active: null, enabled: null });
+      setLog(old => [...old,
+        ...(report.result?.stdout ? [{ text: report.result.stdout, tone: 'output' as const }] : []),
+        ...(report.result?.stderr ? [{ text: report.result.stderr, tone: 'muted' as const }] : []),
+        { text: 'VMの準備完了 · nginx停止・自動起動無効を実機で確認しました', tone: 'success' },
+      ]);
+    } catch (error) {
+      setLog(old => [...old, { text: error instanceof Error ? error.message : 'VM準備を確認できません', tone: 'error' }]);
+    } finally { setBusy(''); }
+  }
+
   async function leave(next: () => void) {
     setDragX(0);
-    if (live && busy === 'VMを割り当てています') {
+    if (live && busy && !busy.startsWith('返却できません')) {
       setLog(old => [...old, { text: '割り当て完了後にもう一度終了してください', tone: 'muted' }]);
       return;
     }
@@ -104,8 +122,10 @@ export function PracticeScreen({
       try {
         setBusy('VMを返却しています');
         await session.end();
-      } catch {
+      } catch (error) {
+        closing.current = false;
         setBusy('返却できませんでした。もう一度終了してください');
+        setLog(old => [...old, { text: error instanceof Error ? error.message : 'VM返却を確認できません', tone: 'error' }]);
         setClearSheetOpen(false);
         setPanel('progress');
         return;
@@ -120,8 +140,8 @@ export function PracticeScreen({
     setLog(old => [...old, { text: input, tone: 'prompt' }]);
     try {
       const { job, result } = await session.run(input, setBusy);
-      const state = result?.observedState.nginx ?? { active: null, enabled: null };
-      setObserved(state);
+      const state = result?.observedState?.nginx ?? { active: null, enabled: null };
+      setObserved(job.status === 'succeeded' ? state : { active: null, enabled: null });
       const lines: LogLine[] = [];
       if (result?.stdout) lines.push({ text: result.stdout, tone: 'output' });
       if (result?.stderr) lines.push({ text: result.stderr, tone: 'error' });
@@ -131,7 +151,7 @@ export function PracticeScreen({
       setLog(old => [...old, ...lines]);
       setTokens(question.initialTokens);
       setTyped('');
-      if (state.active === true && state.enabled === true) setClearSheetOpen(true);
+      if (job.status === 'succeeded' && state.active === true && state.enabled === true) setClearSheetOpen(true);
     } catch (error) {
       setLog(old => [...old, { text: error instanceof Error ? error.message : '結果未確認', tone: 'error' }]);
     } finally {
@@ -150,7 +170,7 @@ export function PracticeScreen({
   }, [log]);
 
   function execute(command: string) {
-    if (!command.trim() || solved || busy || closing.current) return;
+    if (!command.trim() || solved || busy || closing.current || (live && !vmReady)) return;
     if (live) return void submit(command.trim());
     const result = runCommand(command, nginx);
     setLog((current) => [...current, { text: command.trim(), tone: 'prompt' }, ...result.lines]);
@@ -330,7 +350,11 @@ export function PracticeScreen({
 
           <div ref={terminalRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-3 font-mono text-[13px] leading-6">
             {!live && <p className="text-slate-400">模擬演習 · VMには接続しません</p>}
-            {live && <p role="status" className="text-cyan-300">実機演習 · {busy || (log.length ? '問4' : '初回実行時にVMを確保します')}</p>}
+            {live && <p role="status" className="text-cyan-300">実機演習 · {busy || (vmReady ? 'VM接続準備完了' : 'VMを準備してから実行できます')}</p>}
+            {live && !vmReady && <button type="button" disabled={Boolean(busy)} onClick={() => void prepareVm()}
+              className="my-2 rounded-lg bg-cyan-700 px-4 py-2 font-sans font-bold text-white disabled:opacity-50">
+              {busy ? 'VM準備中…' : 'VMを準備する'}
+            </button>}
             {log.map((line, index) => (
               <p
                 key={index}
@@ -426,7 +450,7 @@ export function PracticeScreen({
             </button>
             <button
               type="button"
-              disabled={Boolean(busy) || solved}
+              disabled={Boolean(busy) || solved || (live && !vmReady)}
               onClick={() => execute(keyboardMode ? typed : tokens.map((token) => token.label).join(' '))}
               className="flex-[1.3] rounded-xl bg-green-600 py-3 text-base font-bold text-white active:bg-green-700"
             >

@@ -1,0 +1,33 @@
+# 練習画面と実VMの接続
+
+対象はログイン後の「Webサーバー・問4」です。友達の画面構成を保ち、`VMを準備する` → VM確保／自動作成または再起動 → Nginxの演習準備 → コマンド実行 → 実際の出力・状態表示 → 終了時のVM停止、の順に動きます。
+
+問5とログインなしのプレビューは引き続き模擬演習です。問4では準備前・観測失敗時の状態を未確認として表示し、成功判定は実ジョブの成功とNginxの実観測に限ります。
+
+## 配備
+
+1. Supabaseの開発環境へ `supabase/migrations/202612190001_practice_vm_bridge.sql` を適用します。既存マイグレーションを再実行しないでください。
+2. プロビジョナーをビルドし、PVEへ `apps/provisioner/dist/` と `ops/server-assistant-nginx-lesson` を更新します。既存サービスを再起動します。
+3. 既存VMは停止中から再起動させます。更新したプロビジョナーが固定ヘルパーと専用sudo権限を配置します。実行中のVMへはこの変更は遡及しません。
+4. APIとSSHワーカーが動くPCの `.env` に `LEARNER_VM_ENABLED=true` を設定して再起動します。初期値はfalseです。`SSH_TEST_ALLOWED_USER_IDS` の許可リストを演習でも使用します。
+5. `npm ci`、`npm run build:ssh-test`、`npm run dev:ssh-test` でAPI・SSHワーカーを起動し、別ターミナルで `npm run dev -w @server-assistant/web` を実行します。
+
+新しい秘密値は不要です。既存のSupabase設定、`SSH_*`、`VM_PROVISION_LAB_HOST_NAME`、PVE側の`VM_PROVISIONER_*`設定を再利用します。ブラウザへ渡すのは従来どおり`VITE_SUPABASE_URL`と`VITE_SUPABASE_PUBLISHABLE_KEY`だけです。
+
+## 契約
+
+- `GET /api/practice/config`: 配備の有効状態。
+- `POST /api/sessions`: `lessonId: intro-web-server`。同じユーザーの同じ演習は再利用し、別演習との二重割り当てを拒否。
+- `GET /api/sessions/:id`: 起動待ちの状態取得。最大15分待ち、失敗を成功扱いしません。
+- `POST /api/sessions/:id/prepare`: 同一セッション内で一度だけNginxをインストールし、停止・自動起動無効へ初期化。ジョブ出力を確認します。
+- `POST /api/sessions/:id/jobs`: 既存の `stepId,input,requestId`。許可されるのは既存レッスンに定義したstart、enable、enable --nowのみ。任意のシェル入力は渡しません。
+- `GET /api/jobs/:id`: 所有者限定のstdout、stderr、終了コード、実観測状態。
+- `POST /api/sessions/:id/end`: 実行中コマンド／起動処理があれば拒否。解放後に既存プロビジョナーがVMを停止します。
+
+新しいSQL関数はservice roleだけが実行できます。準備完了はDBでも検証し、準備APIを飛ばしたコマンド投入を拒否します。固定ヘルパーはroot所有で、sudo許可はprepare/start/enable/enable-nowの完全一致のみです。
+
+## 検証と未確認事項
+
+`node tests/practice-vm.mjs` は隔離したPGlite上で割り当て、起動、初期化、コマンド、所有者検証、要求IDの再利用、進捗、停止、再利用、ブラウザロールの実行拒否を検証します（テスト用に`@electric-sql/pglite`が必要）。これは実VM成功の証拠ではありません。
+
+配備後は問4で準備 → start → enableの状態と出力を確認し、終了後にPVEのVM停止・トンネル停止を確認してください。新しい作成経路と既存VM再利用経路の両方が対象です。学校回線・実機電源の許可と状態は従来どおり運用者が確認します。

@@ -1,5 +1,7 @@
 import {
   SSH_TEST_ACTIONS,
+  PRACTICE_ACTION_IDS,
+  type SshWorkerActionId,
   type CommandJobStatus,
   type SshTestActionId,
   type SshTestJobResponse,
@@ -291,15 +293,22 @@ export async function endSshTestSession(userId: string): Promise<SshTestSessionE
 
 export async function claimNextJob() {
   const admin = requireAdminClient();
-  const { data, error } = await admin.rpc('claim_next_command_job_v2');
+  let { data, error } = await admin.rpc('claim_next_command_job_v2');
   if (error) throw error;
-  const claimed = Array.isArray(data) ? data[0] : data;
+  let claimed = Array.isArray(data) ? data[0] : data;
+  if (!claimed && process.env.LEARNER_VM_ENABLED === 'true') {
+    ({ data, error } = await admin.rpc('claim_practice_command_job'));
+    if (error) throw error;
+    claimed = Array.isArray(data) ? data[0] : data;
+  }
   if (!claimed) return null;
-  if (!isSshTestActionId(claimed.action_id)) throw new Error('Claimed job has an unsupported action');
+  if (!isSshTestActionId(claimed.action_id) && !PRACTICE_ACTION_IDS.includes(claimed.action_id)) {
+    throw new Error('Claimed job has an unsupported action');
+  }
 
   return {
     id: claimed.job_id as string,
-    actionId: claimed.action_id,
+    actionId: claimed.action_id as SshWorkerActionId,
     timeoutAt: claimed.timeout_at as string,
     target: {
       host: claimed.ssh_host as string,
@@ -313,7 +322,10 @@ export async function claimNextJob() {
 
 export async function completeJob(jobId: string, completion: WorkerCompletionRequest) {
   const admin = requireAdminClient();
-  const { error } = await admin.rpc('complete_command_job', {
+  const { data: job, error: lookupError } = await admin.from('command_jobs').select('lesson_id').eq('id', jobId).single();
+  if (lookupError) throw lookupError;
+  const practice = job.lesson_id === 'intro-web-server';
+  const { error } = await admin.rpc(practice ? 'complete_practice_command_job' : 'complete_command_job', {
     p_job_id: jobId,
     p_status: completion.status,
     p_exit_code: completion.exitCode,
@@ -322,6 +334,7 @@ export async function completeJob(jobId: string, completion: WorkerCompletionReq
     p_output_truncated: completion.outputTruncated,
     p_duration_ms: completion.durationMs,
     p_error_code: completion.errorCode ?? null,
+    ...(practice ? { p_observed_state: completion.observedState ?? { nginx: { active: null, enabled: null } } } : {}),
   });
   if (error) throw error;
 }

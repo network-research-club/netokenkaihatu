@@ -105,6 +105,10 @@ export const SSH_TEST_ACTIONS = [
 
 export type SshTestActionId = (typeof SSH_TEST_ACTIONS)[number]['id'];
 
+export const PRACTICE_ACTION_IDS = ['nginx.lesson-prepare', 'nginx.start', 'nginx.enable', 'nginx.enable-now'] as const;
+export type PracticeActionId = (typeof PRACTICE_ACTION_IDS)[number];
+export type SshWorkerActionId = SshTestActionId | PracticeActionId;
+
 export interface SshTestConfigResponse {
   targetLabel: string;
   actions: ReadonlyArray<{
@@ -169,7 +173,7 @@ export interface SshTestSessionEndResponse {
 export interface WorkerClaimResponse {
   job: null | {
     id: string;
-    actionId: SshTestActionId;
+    actionId: SshWorkerActionId;
     timeoutAt: string;
     target: {
       host: string;
@@ -189,6 +193,7 @@ export interface WorkerCompletionRequest {
   outputTruncated: boolean;
   durationMs: number;
   errorCode?: string;
+  observedState?: { nginx: { active: boolean | null; enabled: boolean | null } };
 }
 
 export interface ProvisionerClaimResponse {
