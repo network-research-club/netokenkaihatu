@@ -13,6 +13,7 @@ import {
   SideChevronIcon,
 } from './icons';
 import { CommandBuilder } from './CommandTokens';
+import { tokenHint } from './commandDictionary';
 import { totalQuestions, type LessonMock } from './mockData';
 import { NginxMap } from './NginxMap';
 import { runShell, type ShellState } from './mockShell';
@@ -505,6 +506,7 @@ export function PracticeScreen({
                   )}
                 onChange={setTokens}
                 classFor={(token) => tokenClasses[token.kind]}
+                hintFor={(token) => tokenHint(token.label)}
               />
             </>
           ))}

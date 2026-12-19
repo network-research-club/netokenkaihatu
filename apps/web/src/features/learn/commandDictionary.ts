@@ -98,7 +98,6 @@ export const dictionary: DictionaryEntry[] = [
     examples: [
       { command: 'ls', meaning: '今いるフォルダの中身' },
       { command: 'ls -la', meaning: '隠しファイルも含めて、権限や大きさの詳しい一覧' },
-      { command: 'ls /var/www/html', meaning: 'nginx の公開フォルダの中身' },
     ],
     note: '-l は詳しく、-a は「.」で始まる隠しファイルも表示する。',
     usedIn: ['模擬演習の練習画面'],
@@ -123,7 +122,6 @@ export const dictionary: DictionaryEntry[] = [
     summary: 'ファイルの中身を表示する。',
     examples: [
       { command: 'cat /var/www/html/index.html', meaning: '自作ページの中身を見る' },
-      { command: 'cat /etc/os-release', meaning: 'Ubuntu のバージョンを見る' },
     ],
     usedIn: ['模擬演習の練習画面'],
   },
@@ -187,7 +185,6 @@ export const dictionary: DictionaryEntry[] = [
     summary: '受け取った文字を、画面に出しつつファイルにも書き込む。',
     examples: [
       { command: "echo 'Hi' | sudo tee /var/www/html/index.html", meaning: '管理者の権限でファイルに書く' },
-      { command: "echo 'more' | sudo tee -a memo.txt", meaning: '-a で末尾に書き足す' },
     ],
     note: '「sudo echo … > ファイル」は、書き込みが自分の権限のままなので失敗する。管理者のフォルダに書くときは「| sudo tee」を使う。',
     usedIn: [`${WEB} 問7（模擬演習）`],
@@ -202,7 +199,6 @@ export const dictionary: DictionaryEntry[] = [
     examples: [
       { command: 'sudo apt update', meaning: '入れられるパッケージの一覧を最新にする' },
       { command: 'sudo apt install -y nginx', meaning: 'nginx をインストールする（確認に自動で「はい」）' },
-      { command: 'sudo apt upgrade', meaning: '入っているパッケージを新しくする' },
     ],
     note: 'update は「一覧の更新」だけで、ソフト自体は新しくならない。新しくするのは upgrade。apt-get も同じように使える。',
     usedIn: [`${WEB} 問1・2`],
@@ -216,16 +212,10 @@ export const dictionary: DictionaryEntry[] = [
     summary: 'サービス（裏で動き続けるプログラム）を起動・停止したり、自動起動を設定したりする。',
     examples: [
       { command: 'sudo systemctl start nginx', meaning: '今すぐ起動する' },
-      { command: 'sudo systemctl stop nginx', meaning: '今すぐ止める' },
-      { command: 'sudo systemctl restart nginx', meaning: '止めてから起動し直す' },
       { command: 'sudo systemctl enable nginx', meaning: '次にサーバーを起動したとき、自動で立ち上がるようにする' },
-      { command: 'sudo systemctl enable --now nginx', meaning: '自動起動にして、今すぐ起動もする' },
-      { command: 'sudo systemctl disable --now nginx', meaning: '自動起動を切って、今すぐ止める' },
       { command: 'systemctl status nginx', meaning: '状態をまとめて見る（Active と enabled）' },
-      { command: 'systemctl is-active nginx', meaning: '今動いているか（active / inactive）' },
-      { command: 'systemctl is-enabled nginx', meaning: '自動起動か（enabled / disabled）' },
     ],
-    note: 'start は「今だけ」、enable は「次の起動から」。両方したいときは enable --now。見るだけ（status・is-active・is-enabled）なら sudo は要らない。',
+    note: 'start は「今だけ」、enable は「次の起動から」。両方したいときは enable --now。止めるのは stop、自動起動を切るのは disable。見るだけ（status・is-active・is-enabled）なら sudo は要らない。',
     usedIn: [`${WEB} 問3〜6`],
   },
   {
@@ -250,7 +240,6 @@ export const dictionary: DictionaryEntry[] = [
     examples: [
       { command: 'curl localhost', meaning: '自分のサーバーのページを取ってくる' },
       { command: 'curl -I localhost', meaning: '中身ではなく、返事の見出し（ヘッダー）だけを見る' },
-      { command: 'curl -i localhost', meaning: 'ヘッダーと中身の両方を見る' },
     ],
     note: 'ヘッダーの1行目の「200 OK」は成功。「Couldn\'t connect to server」なら、Webサーバーが止まっている。',
     usedIn: [`${WEB} 問8・9`],
@@ -353,3 +342,37 @@ export const dictionary: DictionaryEntry[] = [
     usedIn: ['ログイン画面の切り替え'],
   },
 ];
+
+/** 辞書の見出しにない、コマンドに続けて書く言葉（サブコマンド・引数）の簡単解説 */
+const wordHints: Record<string, string> = {
+  update: 'パッケージの一覧を最新にする（apt update）',
+  upgrade: '入っているパッケージを新しくする（apt upgrade）',
+  install: 'パッケージをインストールする（apt install）',
+  remove: 'パッケージを削除する（apt remove）',
+  start: 'サービスを今すぐ起動する（systemctl start）',
+  stop: 'サービスを今すぐ止める（systemctl stop）',
+  restart: 'サービスを止めてから起動し直す（systemctl restart）',
+  reload: 'サービスを止めずに設定を読み直す（systemctl reload）',
+  enable: '次にサーバーを起動したとき、自動で立ち上がるようにする（systemctl enable）',
+  disable: '自動起動を切る（systemctl disable）',
+  status: 'サービスの状態をまとめて表示する（systemctl status）',
+  'is-active': '今動いているかを表示する（active / inactive）',
+  'is-enabled': '自動起動かを表示する（enabled / disabled）',
+  apache2: 'nginx とは別の Webサーバーのソフト。このサーバーには入っていない',
+  '-I': 'curl：中身ではなくヘッダーだけを表示する。hostname：IP アドレスだけを表示する',
+  '-s': 'curl：進み具合などの表示を出さない',
+  a: 'ip a：ネットワークの口ごとに IP アドレスを表示する（address の略）',
+  'example.com': '説明用に予約されている、インターネット上のドメイン名',
+  'apt-get': 'apt と同じく、パッケージを入れたり更新したりする',
+  '/var/www/html/index.html': 'nginx がトップページとして返すファイル',
+  '/var/www/html/': 'nginx の公開フォルダ。ここに置いたファイルがブラウザから見られる',
+};
+
+/** コマンドのブロックを長押し・ホバーしたときに出す簡単解説 */
+export function tokenHint(label: string): string | undefined {
+  const entry = dictionary.find((item) => item.name === label);
+  if (entry) return entry.summary;
+  if (wordHints[label]) return wordHints[label];
+  if (/^['"].*['"]$/.test(label)) return '引用符で囲んだ文字。空白があっても1つのまとまりとして扱われる';
+  return undefined;
+}

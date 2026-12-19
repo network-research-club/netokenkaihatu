@@ -83,6 +83,15 @@ export function MenuIcon({ className }: { className?: string }) {
   );
 }
 
+/** 絞り込み（じょうご型） */
+export function FilterIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} {...common}>
+      <path d="M4 5h16l-6 7.5V19l-4 1.5v-8L4 5z" />
+    </svg>
+  );
+}
+
 /** 横向きの山かっこ。right は「＞」、left は「＜」 */
 export function SideChevronIcon({ direction, className }: { direction: 'left' | 'right'; className?: string }) {
   return (
